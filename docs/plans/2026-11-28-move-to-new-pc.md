@@ -143,7 +143,7 @@ unchanged; a top-up run is the same mechanism.
 | Hard links / symlinks / junctions | Recorded in backup.db, not created | Same | - |
 | Sparse files | Kept sparse | Written full (estimate accounts for it) | - |
 | Timestamps | From the file | Stored in backup.db, restored from there | - |
-| Size estimate | Target cluster size (`GetDiskFreeSpace`) | Same: 128 KB clusters make 100,000 small files take 12.5 GB | - |
+| Size estimate | Target cluster size (`GetDiskFreeSpace`) | Same: 128 KB clusters make 100,000 small files take at least 12.2 GiB (13.1 GB) | - |
 | Names differing only in case (WSL) | Renamed `name (2)` with a note | Same | - |
 | Names Win32/exFAT cannot hold (trailing dot/space, `CON`, `aux.txt`, `:`) | Reversible name map in backup.db; original name restored on NTFS | Same | - |
 | After an unplug | NTFS journal | No journal: dirty bit checked on replug, last 200 rows re-verified | - |
@@ -268,11 +268,14 @@ resolution differs); sound scheme.
   differ (`InteractiveUser.Differ`), ActsAsCaller operations move to "Finish my move" or the checklist.
 - **Other paired users and new accounts:** settings are kept in the backup and applied by **Finish my move** when that
   user signs in (no loading of another user's hive).
-- **Needs sign-out first:** values Explorer rewrites from memory at sign-out (desktop icon positions, taskbar state) are
-  applied by the sign-in task (section 8) after the next sign-in, or reported as best effort (spike 0.9).
+- **Needs sign-out first:** desktop icon positions are set by the sign-in task (section 8) through
+  `IFolderView::SelectAndPositionItems` in the running Explorer (Explorer saves them itself); other values Explorer
+  rewrites at sign-out are applied by the sign-in task or reported as best effort (spike 0.9).
 
 ### 7.5 Best effort (automatic where Windows allows, else checklist)
-- Start pins (Win11 `start2.bin`, same build only, per spike 0.9; else a list with icons).
+- Start pins: live backup -> `Export-StartLayout` JSON applied once through `ConfigureStartPins` (`applyOnce`, Pro+,
+  Win11 24H2 + KB5062660 or later), journalled and removed after the first sign-in, like the taskbar XML; offline
+  backup, Home or older builds -> a list with icons (`start2.bin` is kept in the backup but never copied back).
 - Taskbar pins (list + generated `TaskbarLayoutModification.xml` on Pro+, checklist on Home). The XML is a lasting
   policy that can replace the owner's own pins later: journalled, removed after the first sign-in applied it, and by undo.
 - Default apps (Windows blocks writing them: checklist with `ms-settings:defaultapps` and the old choices).
@@ -312,7 +315,9 @@ As 2026-11-27 section 5, plus:
 - **Target user:** `InteractiveUser.Current.SignedIn`; registry writes to `HKEY_USERS\<SID>` (and `<SID>_Classes`)
   through `ITargetSystem`; ActsAsCaller routing (7.4).
 - **File ownership:** written files get the paired user as owner (SeRestorePrivilege enabled for the copy threads only;
-  without it Windows refuses with error 1307) and inherit the destination's permissions; old ACL sidecars are kept for
+  without it Windows refuses with error 1307, which .NET raises as InvalidOperationException; enabled per dedicated
+  writer thread with ImpersonateSelf + AdjustTokenPrivileges, checked with GetLastError, and a path check before every
+  backup-semantics open) and inherit the destination's permissions; old ACL sidecars are kept for
   the report, not applied; Zone.Identifier re-applied (section 6).
 - **Order:** restore point -> pre-scan results applied -> apps -> per-app data (after each app's install, apps closed)
   -> files -> Windows settings -> shortcuts -> best-effort items -> checklist.
@@ -321,10 +326,13 @@ As 2026-11-27 section 5, plus:
   and the path could be a replaceable file on the USB drive). Instead the verified EXE is copied to admin-only
   `%ProgramData%\PCPorter\bin` (hash checked before every start) and a scheduled task "at logon of <SID>, highest
   privileges" reopens PCPorter on the Results page and applies the sign-out-first settings. Journalled; removed at the end.
+  The task is made only when the paired user is an administrator (a `requireAdministrator` EXE cannot start from a
+  standard user's task: error 740); battery conditions off, no time limit, ignore new instances, 30 s delay.
 - **Explorer refresh:** settings that need it are grouped; one "sign out and back in" prompt at the end.
 - **Restore point:** System Protection off -> ask "turn on System Protection for C: (uses up to 5%)?"; no -> journal undo
   only. Windows makes at most one restore point per 24 hours by default, so `SystemRestorePointCreationFrequency` is set
-  to 0 for the run (allowlisted HKLM value, journalled, put back) and the new point is confirmed in the list; if missing,
+  to 0 for the run (allowlisted HKLM value, absent by default, journalled, deleted again afterwards) and the new point is
+  confirmed by a higher `SequenceNumber` in `root\default:SystemRestore` (the API returns success even when it skips); if missing,
   the owner is told undo comes from the journal only.
 - **Undo:** journal rows in reverse; added files removed; overwritten files/values back from
   `%ProgramData%\PCPorter\undo\<run>\`; apps installed by the run uninstall only on request.
@@ -338,12 +346,21 @@ user-writable alias), plus:
   `Program Files\WindowsApps`.
 - A brand-new PC may not have winget registered until the first sign-in and a Store update: detected, with "open the
   Store, update App Installer, then Continue".
-- Scope per package: machine where the manifest offers it; user-only packages never installed into an admin's profile.
+- Scope per package: `--scope machine` first; a manifest without a Scope fails that with `0x8A150010`, and only then,
+  when the elevated and signed-in user are the same SID, it is retried without `--scope`. User-only packages are never
+  installed into an admin's profile. `0x8A150056` (installer refuses elevation) goes to Finish my move / checklist.
+- One package per call (`winget import` has no `--scope`/`--silent` and one result for the whole file):
+  `"<pkg>\winget.exe" install --id <id> --exact --source <src> --scope machine --no-upgrade --silent
+  --disable-interactivity --accept-package-agreements --accept-source-agreements`; the journal row is committed before
+  each start. A too-old winget is detected by `winget install --help` lacking `--no-upgrade`/`--disable-interactivity`;
+  an unregistered App Installer is fixed with `RegisterPackageByFamilyNameAsync`.
 - Every call has a timeout and logged (redacted) output; exit codes come from an `ExitCodeMap` table test built from
   winget's `returnCodes.md`: `0x8A150010` no applicable installer, `0x8A150011` hash mismatch, `0x8A15002D` security
-  check failed, already installed (`0x8A150061`, `0x8A15010D`, `0x8A15010E`) = pass, reboot required (`0x8A150109`,
-  `0x8A15010A`), reboot started (`0x8A15010B`: save the journal at once).
-- Spike 0.6 covers all of the above before task 4.2.
+  check failed, already installed (`0x8A150061` with `--no-upgrade`, `0x8A15002B` without it, `0x8A15010D`,
+  `0x8A15010E`) = pass, reboot required: `0x8A15010A` (retry after restart); `0x8A150109` is mapped too, but the CLI
+  returns 0 for "restart to finish", so after every exit 0 the pending-reboot flags are checked; reboot started
+  (`0x8A15010B`: save the journal at once).
+- Spike 0.6 ([winget-elevated.md](../spikes/winget-elevated.md)) covers all of the above.
 
 ---
 
@@ -416,7 +433,7 @@ no user-writable winget; quarantine; no AV/DPAPI copies; secrets only in `secret
 | Unit | Every class test-first: hasher, store, copier, excludes, quarantine, each item's Backup/Preview/Restore/Undo against `FakeTargetSystem` |
 | Fixture | `OldPcDrive` grows: long paths, ADS incl. Zone.Identifier, junction loop, hard links, placeholder attributes, sparse, unicode/case-collision/reserved names, `.jpg` with MZ header, fake executables, >4 GB sparse file, Steam library, game saves, Sticky Notes, Outlook PST + signatures, Wi-Fi XML, bookmarks, KeePass file, a password CSV in Downloads |
 | Round trip (fast level) | Back up the fixture drive -> restore into `FakeTargetSystem` -> compare hashes, owners, quarantine, journal; undo -> identical to before |
-| Redirected real target | `RealTargetSystem` pointed at a temp NTFS root + a private registry hive (`RegLoadAppKey`): real file, owner and registry code, nothing touches this PC's settings |
+| Redirected real target | `RealTargetSystem` pointed at a temp NTFS root + two private hives (user and classes) via `RegLoadAppKey`, addressed only relative to their root handles (a read-only handle is no write guard; plan-only safety stays with the fake): real file, owner and registry code, nothing touches this PC's settings |
 | Manual-path script | `restore-manual.ps1` run in Constrained Language Mode against a temp root; robocopy `/B` lines checked against a backup whose ACL names an unknown SID |
 | Smoke (elevated, real) | Live VSS backup of a planted test folder to the NTFS/exFAT/FAT32(refused)/full/read-only VHDs; unplug mid-copy (dismount + remount the VHD) resumes after the dirty-bit check; verify catches a flipped byte; top-up copies only changes; `restore --plan-only` from each backup |
 | GUI check | `gui-check.ps1` gains the Move page: entries, review tree, progress, results |
@@ -443,6 +460,13 @@ green before each commit. Each phase ends with a gate. "Done when" is the test t
 | 0.9 | Spike: Win11 `start2.bin` on the same build; desktop icon positions vs sign-out; admin EXE from a logon task (S) | Keep or drop the automatic parts of 7.5; sign-in task confirmed |
 | 0.10 | Spike: throughput to exFAT USB (100,000 small files and one 10 GB file; 1-8 readers, 1-2 writers) (S) | Reader/writer counts and batch size chosen for 1.9b |
 **Gate 0:** full level green; spikes written; this plan updated with their results.
+**Spike results (2026-11-28):** [winget-elevated](../spikes/winget-elevated.md), [registry-target](../spikes/registry-target.md),
+[start-pins-signin-task](../spikes/start-pins-signin-task.md), [exfat-throughput](../spikes/exfat-throughput.md)
+(measured on NTFS with 20,000 files and 1 GB because VHDs need admin: start with 4 readers, 2 small-file writers + 1
+large-file writer, 4 MB buffers, flush per file, journal batch 500 rows or 1 s, in a `CopyTuning` record; 7.3 re-checks
+on the exFAT smoke VHD and a real USB drive at 100,000 files / 10 GB). Spike 0.7 waits for the owner's new PC or a VM.
+Old-drive finding lives in `PCPorter.Collectors/Offline/OldDrives.cs` (it needs Collectors types); save drives in
+`PCPorter.Core/Drives/SaveDrives.cs`.
 
 ### Phase 1 - Backup engine
 | # | Task | Done when |
