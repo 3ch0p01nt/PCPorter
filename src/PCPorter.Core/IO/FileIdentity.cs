@@ -127,7 +127,8 @@ public static class FileIdentity
         // FILE_READ_ATTRIBUTES works even on files the system holds open (hives); BACKUP_SEMANTICS opens folders;
         // OPEN_REPARSE_POINT opens a link itself instead of what it points to.
         uint flags = 0x02000000 | (followLinks ? 0u : 0x00200000u);
-        var h = CreateFile(path, 0x80, 7, IntPtr.Zero, 3, flags, IntPtr.Zero);
+        // \\?\ for full, clean paths: long paths and names with a trailing dot or space reach the file system as they are.
+        var h = CreateFile(LongPath.ForWin32(path), 0x80, 7, IntPtr.Zero, 3, flags, IntPtr.Zero);
         if (h.IsInvalid) { h.Dispose(); return null; }
         return h;
     }

@@ -174,7 +174,7 @@ public static class SourceFiles
 {
     sealed class Confinement(string root, string? ntRoot)
     {
-        public readonly string Root = root;               // as the caller names it, ending in \
+        public readonly string Root = DriveForm(root);    // as the caller names it, ending in \ (\\?\D:\ compared as D:\)
         public readonly string? NtRoot = ntRoot;          // \Device\...\ ending in \; null = could not be resolved
         public readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> Folders = new(StringComparer.OrdinalIgnoreCase);
     }
@@ -204,13 +204,18 @@ public static class SourceFiles
         if (path.StartsWith(@"\\?\", StringComparison.Ordinal) || path.StartsWith(@"\\.\", StringComparison.Ordinal))
         {
             if (path.Split('\\').Skip(4).Any(s => s is "." or "..")) return Verdict.Outside;   // device paths are not normalised
-            full = path;
+            full = DriveForm(path);
         }
         else
         {
             if (path.StartsWith(@"\\", StringComparison.Ordinal) || path.StartsWith("//", StringComparison.Ordinal)) return Verdict.Outside;   // never touch the network
-            try { full = Path.GetFullPath(path); }
-            catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException) { return Verdict.Outside; }
+            // A full, clean path is used as it is: normalising would drop a trailing dot or space from a name.
+            if (LongPath.IsFullAndClean(path)) full = path;
+            else
+            {
+                try { full = Path.GetFullPath(path); }
+                catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException) { return Verdict.Outside; }
+            }
         }
 
         bool isRoot = Path.TrimEndingDirectorySeparator(full).Equals(Path.TrimEndingDirectorySeparator(c.Root), StringComparison.OrdinalIgnoreCase);
@@ -237,6 +242,11 @@ public static class SourceFiles
         if (nt is null) return Verdict.Outside;
         return InsideNt(nt, c.NtRoot) ? Verdict.Inside : Verdict.Outside;
     }
+
+    /// <summary>\\?\D:\x as D:\x (the same file), so drive-letter roots and \\?\ paths compare; other device paths unchanged.</summary>
+    static string DriveForm(string path) =>
+        path.Length >= 7 && path.StartsWith(@"\\?\", StringComparison.Ordinal) && char.IsAsciiLetter(path[4]) && path[5] == ':' && path[6] == '\\'
+            ? path[4..] : path;
 
     static bool InsideNt(string nt, string ntRoot) =>
         (nt.EndsWith('\\') ? nt : nt + "\\").StartsWith(ntRoot, StringComparison.OrdinalIgnoreCase);
@@ -279,7 +289,7 @@ public static class SourceFiles
     /// <exception cref="UnauthorizedAccessException">The path leads outside the drive being scanned.</exception>
     /// <exception cref="FileNotFoundException">The path does not exist.</exception>
     public static FileStream OpenRead(string path) =>
-        Open(path, p => new FileStream(p, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
+        Open(path, p => new FileStream(LongPath.ForWin32(p), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
 
     /// <summary>
     /// <see cref="OpenRead"/> for backup copies: the same checks, but the file is opened with FILE_FLAG_OPEN_NO_RECALL

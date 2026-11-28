@@ -167,6 +167,41 @@ public class OfflineSourceTests : IDisposable
         finally { Directory.Delete(outside, true); }
     }
 
+    [Fact]
+    public void Confined_reads_take_trailing_dots_and_spaces_and_paths_over_260_characters()
+    {
+        // Win32 path normalising drops a trailing dot or space ("notes." -> "notes"), and plain paths stop at 260 characters:
+        // either way such files looked missing under Confine.
+        var dot = Path.Combine(_root, "notes.");
+        var spaced = Path.Combine(_root, "folder ", "in.txt");
+        var deep = Path.Combine(_root, string.Join('\\', Enumerable.Repeat(new string('d', 60), 5)), "deep.txt");
+        Directory.CreateDirectory(PCPorter.Core.IO.LongPath.Prefix(Path.GetDirectoryName(spaced)!));
+        Directory.CreateDirectory(PCPorter.Core.IO.LongPath.Prefix(Path.GetDirectoryName(deep)!));
+        File.WriteAllText(PCPorter.Core.IO.LongPath.Prefix(dot), "dot");
+        File.WriteAllText(PCPorter.Core.IO.LongPath.Prefix(spaced), "space");
+        File.WriteAllText(PCPorter.Core.IO.LongPath.Prefix(deep), "deep");
+        try
+        {
+            using (SourceFiles.Confine(_root))
+            {
+                foreach (var (path, text) in new[] { (dot, "dot"), (spaced, "space"), (deep, "deep"), (PCPorter.Core.IO.LongPath.Prefix(deep), "deep") })
+                {
+                    Assert.True(SourceFiles.IsInside(path), path);
+                    using var fs = SourceFiles.OpenReadNoRecall(path);
+                    Assert.Equal(text, new StreamReader(fs).ReadToEnd());
+                }
+                Assert.False(SourceFiles.IsInside(Path.Combine(_root, "x", "..", "..", "outside.txt")));
+                Assert.False(SourceFiles.IsInside(@"\\?\" + _root + @"x\..\..\outside.txt"));
+            }
+        }
+        finally
+        {
+            File.Delete(PCPorter.Core.IO.LongPath.Prefix(dot));
+            File.Delete(PCPorter.Core.IO.LongPath.Prefix(spaced));
+            Directory.Delete(PCPorter.Core.IO.LongPath.Prefix(Path.GetDirectoryName(spaced)!));
+        }
+    }
+
     static void Junction(string link, string target)
     {
         using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"),
