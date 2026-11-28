@@ -1,10 +1,10 @@
-using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using PCPorter.Collectors;
 using PCPorter.Collectors.Sources;
+using PCPorter.Core;
 using PCPorter.Core.Case;
 using PCPorter.Core.Security;
 
@@ -90,8 +90,7 @@ public static partial class ScanJob
 
         var software = source.OpenHive(Hive.Software);
         var computer = source.OpenHive(Hive.System)?.Open($@"{source.CurrentControlSet()}\Control\ComputerName\ComputerName")?.GetString("ComputerName");
-        // The full stamped version (0.1.0+<commit date>.<hash>), so a report says which build made it.
-        var version = typeof(ScanJob).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "dev";
+        var version = AppInfo.Version;
         var scanId = Guid.NewGuid().ToString("N")[..12];
         var info = new ScanInfo(scanId, started, version, source.IsLive ? "live" : "offline",
             software?.Open(@"Microsoft\Cryptography")?.GetString("MachineGuid"), computer,

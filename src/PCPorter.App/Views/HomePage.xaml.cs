@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using Microsoft.Win32;
 using PCPorter.App.Infrastructure;
+using PCPorter.Core;
 using PCPorter.Core.Case;
 using PCPorter.Core.Security;
 using Serilog;
@@ -49,7 +50,7 @@ public partial class HomePage : Page
             Cases.ItemsSource = found.Cases;
             Cases.Visibility = OpenCase.Visibility = found.Cases.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
             Cases.SelectedIndex = found.Cases.Count > 0 ? 0 : -1;
-            Announce(Summary(found, where, AppFolders.IsElevated));
+            Announce(Summary(found, where, AppInfo.IsElevated));
         }
         finally { FindCases.IsEnabled = true; }
     }
@@ -95,7 +96,7 @@ public partial class HomePage : Page
                                            or InvalidOperationException)
             {
                 Log.Warning(ex, "could not give read access to a case folder");
-                Announce(AppFolders.IsElevated
+                Announce(AppInfo.IsElevated
                     ? $"PCPorter could not open these results for this account ({ex.Message})"
                     : "Start PCPorter as administrator to open results saved by another PC's account.");
                 return;

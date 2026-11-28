@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Threading;
 using PCPorter.App.Infrastructure;
 using PCPorter.Collectors;
+using PCPorter.Core;
 using PCPorter.Core.Case;
 using PCPorter.Core.Config;
 using PCPorter.Core.Security;
@@ -24,7 +25,7 @@ public partial class ScanPage : Page
     }
 
     readonly ObservableCollection<Card> _cards = [];
-    readonly bool _elevated = AppFolders.IsElevated;
+    readonly bool _elevated = AppInfo.IsElevated;
     readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
     readonly JobPage _job;
     DateTime _startedAt;

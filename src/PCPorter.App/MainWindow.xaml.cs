@@ -1,6 +1,7 @@
 ﻿using System.ComponentModel;
 using System.Windows;
 using PCPorter.App.Infrastructure;
+using PCPorter.Core;
 using PCPorter.Core.Security;
 using Serilog;
 using Wpf.Ui.Appearance;
@@ -20,7 +21,7 @@ public partial class MainWindow : FluentWindow
     public MainWindow()
     {
         InitializeComponent();
-        Title = AppTitle.Title = TitleFor(AppFolders.IsElevated);
+        Title = AppTitle.Title = TitleFor(AppInfo.IsElevated);
         if (InteractiveUser.Current.Note is { } note) { AccountNote.Text = note; AccountNote.Visibility = Visibility.Visible; }
         SystemThemeWatcher.Watch(this);   // follow Windows light/dark mode and accent color
         WindowFit.Apply(this);            // shrink to small or scaled screens; centred in the area above the taskbar

@@ -19,17 +19,8 @@ public sealed class UnsafeAppFolderException(string message, Exception? inner = 
 /// </summary>
 public static class AppFolders
 {
-    public static bool IsElevated
-    {
-        get
-        {
-            using var id = WindowsIdentity.GetCurrent();
-            return new WindowsPrincipal(id).IsInRole(WindowsBuiltInRole.Administrator);
-        }
-    }
-
     /// <exception cref="UnsafeAppFolderException">Elevated, and the admin-only folder could not be made safe.</exception>
-    public static string For(string name) => For(name, IsElevated);
+    public static string For(string name) => For(name, AppInfo.IsElevated);
 
     /// <exception cref="UnsafeAppFolderException">Elevated, and the admin-only folder could not be made safe.</exception>
     public static string For(string name, bool elevated) =>

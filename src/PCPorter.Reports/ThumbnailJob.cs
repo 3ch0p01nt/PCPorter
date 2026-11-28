@@ -1,5 +1,5 @@
-using System.Reflection;
 using System.Text.Json;
+using PCPorter.Core;
 using PCPorter.Core.Case;
 using PCPorter.Core.Security;
 using PCPorter.Forensics.Gallery;
@@ -106,7 +106,7 @@ public static class ThumbnailJob
                 Detail: JsonSerializer.Serialize(new { i.CacheId, Status = i.Status.ToString(), i.FoundInFreeSpace, HasPicture = i.HasImage, i.Dates?.Confidence }),
                 Confidence: i.Evidence == EvidenceLevel.Opened ? Confidence.Ran : Confidence.Existed)));
 
-        var version = typeof(ThumbnailJob).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "dev";
+        var version = AppInfo.Version;
         var meta = new ReportMeta(Environment.MachineName, when, version, sources.Select(s => s.User).ToList(), options.AllUsers);
         var report = GalleryReport.WriteFile(scan, meta, reportFolder);
         return new ThumbnailJobResult(report, folder.Path, scan, folder.Warnings);

@@ -1,8 +1,8 @@
 using System.IO;
 using System.Runtime.InteropServices;
-using System.Security.Principal;
 using System.Windows;
 using PCPorter.App.Infrastructure;
+using PCPorter.Core;
 using PCPorter.Core.Cli;
 using PCPorter.Core.Security;
 using PCPorter.Core.Snapshots;
@@ -63,7 +63,7 @@ public partial class App : Application
         // With arguments: run as a command-line tool and exit with a documented code.
         if (cli)
         {
-            var elevated = new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator);
+            var elevated = AppInfo.IsElevated;
             var code = CliApp.Run(e.Args, elevated,
                 ThumbsCommand.Create(elevated, (s, p) => PCPorter.Reports.GalleryJobFactory.Options(s, elevated, p)),
                 HistoryCommand.Create(elevated),
@@ -86,7 +86,7 @@ public partial class App : Application
         base.OnStartup(e);
         Log.Information("PCPorter started");
         new MainWindow().Show();
-        if (AppFolders.IsElevated) _ = Task.Run(CleanUpShadowCopies);
+        if (AppInfo.IsElevated) _ = Task.Run(CleanUpShadowCopies);
     }
 
     /// <summary>Another start asked: restore and activate the open window.</summary>

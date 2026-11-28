@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using PCPorter.App.Infrastructure;
+using PCPorter.Core;
 using PCPorter.Core.Case;
 using PCPorter.Core.Config;
 using PCPorter.Core.Security;
@@ -11,7 +12,7 @@ namespace PCPorter.App.Views;
 
 public partial class ThumbsPage : Page
 {
-    readonly bool _elevated = AppFolders.IsElevated;
+    readonly bool _elevated = AppInfo.IsElevated;
     readonly JobPage _job;
 
     const string MemoryKey = "thumbs";

@@ -1,4 +1,3 @@
-using System.Security.Principal;
 using PCPorter.Collectors.Sources;
 using PCPorter.Core.Security;
 using Windows.ApplicationModel;
@@ -54,7 +53,7 @@ public static class AppxInventory
         if (failed > 0) warnings.Add($"{failed} Store app(s) could not be read.");
         if (accounts.Differ)
             notes.Add($"Store apps are listed for {who.ShortName}, the account signed in to Windows (PCPorter was started with {accounts.Process.ShortName}'s password).");
-        else if (new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator))
+        else if (PCPorter.Core.AppInfo.IsElevated)   // not Windows.ApplicationModel.AppInfo
             notes.Add("Store apps are listed for the account running PCPorter.");
         return list;
     }

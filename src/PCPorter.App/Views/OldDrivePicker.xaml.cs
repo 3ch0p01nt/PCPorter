@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using PCPorter.Collectors.Offline;
+using PCPorter.Core;
 using PCPorter.Core.Config;
 using PCPorter.Core.Security;
 
@@ -12,7 +13,7 @@ namespace PCPorter.App.Views;
 /// </summary>
 public partial class OldDrivePicker : UserControl
 {
-    readonly bool _elevated = AppFolders.IsElevated;
+    readonly bool _elevated = AppInfo.IsElevated;
     bool _seen;                                     // the page is cached for the session: Loaded fires on every visit
 
     public OldDrivePicker()

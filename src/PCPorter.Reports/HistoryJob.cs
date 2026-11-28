@@ -1,7 +1,6 @@
-using System.Reflection;
-using System.Security.Principal;
 using System.Text.Json;
 using PCPorter.Collectors.Sources;
+using PCPorter.Core;
 using PCPorter.Core.Case;
 using PCPorter.Core.Security;
 using PCPorter.Core.Snapshots;
@@ -138,7 +137,7 @@ public static class HistoryJob
         using (var db = CaseDb.Open(Path.Combine(folder.Path, "case.db")))
             db.Insert(Rows(scan));
 
-        var version = typeof(HistoryJob).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "dev";
+        var version = AppInfo.Version;
         var computer = source.IsLive ? Environment.MachineName : $"Drive {source.ReadRoot}";
         var meta = new ReportMeta(computer, when, version, users.Select(u => u.UserName).ToList(), options.AllUsers || !source.IsLive);
         // The report lists the case-folder warnings (e.g. a drive that cannot keep it private) with the rest; the
@@ -193,7 +192,7 @@ public static class HistoryJob
     }
 
     static bool IsElevated(HistoryJobOptions options) =>
-        options.Elevated ?? new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator);
+        options.Elevated ?? AppInfo.IsElevated;
 
     /// <summary>
     /// Internet Explorer / legacy Edge history (WebCacheV01.dat). Offline: read straight from the drive. Live: Windows keeps

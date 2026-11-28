@@ -1,7 +1,7 @@
 using System.Diagnostics;
-using System.Security.Principal;
 using System.Text.Json;
 using PCPorter.Collectors.Sources;
+using PCPorter.Core;
 using PCPorter.Core.Security;
 
 namespace PCPorter.Collectors.Apps;
@@ -25,7 +25,7 @@ public static class WingetMatcher
     /// </summary>
     public static void Apply(CollectorContext ctx, List<InstalledApp> apps, IList<string> notes, CancellationToken ct)
     {
-        bool elevated = new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator);
+        bool elevated = AppInfo.IsElevated;
         // 1. winget's own records of what it installed (per user; also works offline): exact, so they go first.
         int tracked = 0;
         foreach (var record in WingetIndex.OpenTracking(ctx.Source, notes)) tracked += record.Match(apps);

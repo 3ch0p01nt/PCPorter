@@ -28,7 +28,7 @@ public sealed class AppFoldersTests : IDisposable
     [Fact]
     public void Elevated_run_fails_closed_when_the_folder_cannot_be_locked()
     {
-        if (AppFolders.IsElevated) return;                         // an admin CAN lock it; this checks the failure path
+        if (AppInfo.IsElevated) return;                         // an admin CAN lock it; this checks the failure path
         Assert.Throws<UnsafeAppFolderException>(() => AppFolders.For("state", elevated: true, _programData));
     }
 

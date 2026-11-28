@@ -33,7 +33,7 @@ public sealed class VssSnapshotProvider : ISnapshotProvider
 
     /// <exception cref="UnsafeAppFolderException">Elevated, and the journal's admin-only folder could not be made safe.</exception>
     public VssSnapshotProvider(string? journalPath = null)
-        : this(journalPath ?? Path.Combine(AppFolders.For("state"), "shadow-copies.txt"), new WmiShadowCopies(), AppFolders.IsElevated,
+        : this(journalPath ?? Path.Combine(AppFolders.For("state"), "shadow-copies.txt"), new WmiShadowCopies(), AppInfo.IsElevated,
                IsProcessAlive, CurrentProcess(), () => DateTime.UtcNow)
     {
     }
