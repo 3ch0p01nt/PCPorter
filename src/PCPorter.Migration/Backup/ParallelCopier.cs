@@ -88,7 +88,13 @@ public sealed class ParallelCopier(ISourceReader source, IFileWriter writer, Cop
 
         void Record(Copier copier, CopyJob job)
         {
-            var r = copier.CopyAndRecord(store, job.Entry, job.FinalPath, ct);
+            CopyResult r;
+            try { r = copier.CopyAndRecord(store, job.Entry, job.FinalPath, ct); }
+            catch (Exception e) when (IsJournalFailure(e))
+            {
+                state.PauseWith(JournalLost(e));       // backup.db sits on the backup drive: it was unplugged
+                return;
+            }
             state.Count(r);
             if (r.PausesRun) state.PauseWith(new BackupPause(r.Failure == CopyFailure.DiskFull ? PauseKind.DiskFull : PauseKind.TargetGone, r.Reason!));
             else if (afterEach?.Invoke(job, r) is { } pause) state.PauseWith(pause);
@@ -100,9 +106,16 @@ public sealed class ParallelCopier(ISourceReader source, IFileWriter writer, Cop
         threads.Add(Start(LargeWriter, "PCPorter large-file writer", state));
         foreach (var t in threads) t.Join();
         if (state.Failure is { } bug) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(bug);
-        store.Flush();
+        try { store.Flush(); }
+        catch (Exception e) when (IsJournalFailure(e)) { state.PauseWith(JournalLost(e)); }
         return state.Result(ct.IsCancellationRequested);
     }
+
+    /// <summary>backup.db could not be written (the copier itself turns file errors into results, so this is the journal).</summary>
+    internal static bool IsJournalFailure(Exception e) => e is IOException or Microsoft.Data.Sqlite.SqliteException;
+
+    internal static BackupPause JournalLost(Exception e) =>
+        new(PauseKind.TargetGone, $"The backup drive cannot be written to (unplugged?): {e.Message}");
 
     /// <summary>Reads a small file whole (the copier opens it again only to retry). Placeholders are never opened.</summary>
     Prefetched Prefetch(CopyJob job, CancellationToken ct)

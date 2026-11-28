@@ -15,40 +15,166 @@ public sealed class BackupRunOptions
     public IFileWriter Writer { get; init; } = new FileSystemWriter();
     public ExcludeRules Excludes { get; init; } = new(RuleSet.BuiltIn());
     public CopyTuning Tuning { get; init; } = CopyTuning.Default;
+    /// <summary>The backup drive's facts (serial, format, free space, dirty bit).</summary>
+    public IVolumeProbe Probe { get; init; } = WindowsVolumeProbe.Instance;
+    public IBackupControl Control { get; init; } = StopOnPause.Instance;
     public TimeProvider Time { get; init; } = TimeProvider.System;
     /// <summary>The wait between read retries (tests: none).</summary>
     public Action<TimeSpan, CancellationToken>? RetryWait { get; init; }
 }
 
 /// <summary>What a run did. <see cref="Pause"/>: it stopped for a reason the owner has to fix; the next run (or Continue) goes on.</summary>
-public sealed record BackupRunResult(int Planned, int Copied, int Skipped, int Failed, long Bytes, int PartialsRemoved, int Gone, BackupPause? Pause, bool Cancelled);
+public sealed record BackupRunResult(int Planned, int Copied, int Skipped, int Failed, long Bytes, int PartialsRemoved, int Gone, BackupPause? Pause, bool Cancelled)
+{
+    /// <summary>Rows copied before an unplug whose copy did not match when checked again (copied again).</summary>
+    public int Reverified { get; init; }
+    public int ReverifyMismatches { get; init; }
+}
 
 /// <summary>
-/// One backup run (plan 2026-11-28 section 5.1): remove what an interrupted run left, walk the roots into plan rows,
-/// copy every planned file, then create the folders and set their times. Running it again resumes: rows already copied
-/// and unchanged are kept, so a top-up copies only what changed; rows the walk no longer finds are marked as gone.
+/// One backup run (plan 2026-11-28 sections 5.1 and 5.4): remove what an interrupted run left, walk the roots into
+/// plan rows, copy every planned file, then create the folders and set their times. Running it again resumes: rows
+/// already copied and unchanged are kept, so a top-up copies only what changed; rows the walk no longer finds are
+/// marked as gone. A full drive, an unplugged drive or the owner's Pause pauses the run (<see cref="IBackupControl"/>);
+/// it continues only on the drive it started on (same volume serial), and after an unplug of a drive without a journal
+/// (exFAT) the last <see cref="TargetDrive.ReverifyRowsAfterUnplug"/> copies are checked again first.
 /// </summary>
 public sealed class BackupRun(BackupRunOptions options)
 {
     public const string GoneReason = "No longer on the old PC (deleted or moved since the last backup).";
+    public const string ReverifyReason = "The copy did not match when it was checked again after the drive was unplugged.";
+
+    readonly Lock _gate = new();
+    readonly LinkedList<BackupEntry> _recent = new();        // last copies, oldest first (re-verify after an unplug)
 
     public BackupRunResult Run(CancellationToken ct = default)
     {
         Directory.CreateDirectory(options.BackupFolder);
-        using var store = BackupStore.Open(BackupLayout.Db(options.BackupFolder), options.Time);
-        int partials = BackupLayout.RemovePartials(options.BackupFolder);
+        var target = options.Probe.Read(options.BackupFolder);
+        BackupStore? store = BackupStore.Open(BackupLayout.Db(options.BackupFolder), options.Time);
+        try
+        {
+            int partials = BackupLayout.RemovePartials(options.BackupFolder);
+            var seen = BackupPlan.Write(store, new FileEnumerator(options.Tree, options.Excludes), options.Roots, ct);
+            int gone = MarkGone(store, seen);
 
-        var seen = BackupPlan.Write(store, new FileEnumerator(options.Tree, options.Excludes), options.Roots, ct);
-        int gone = MarkGone(store, seen);
+            int planned = 0, copied = 0, skipped = 0, failed = 0, reverified = 0, mismatches = 0;
+            long bytes = 0;
+            BackupPause? pause = null;
+            bool cancelled = false;
+            while (true)
+            {
+                var jobs = Jobs(store!);
+                if (planned == 0) planned = jobs.Count;
+                var watch = target is null ? null : new FreeSpaceWatch(options.Probe, target.Root, Estimate(target, jobs));
+                var copier = new ParallelCopier(options.Source, options.Writer, options.Tuning, options.RetryWait, (job, r) => AfterEach(job, r, watch));
+                var pass = copier.Run(store!, jobs, ct, () => options.Control.PauseRequested);
+                (copied, skipped, failed, bytes) = (copied + pass.Copied, skipped + pass.Skipped, failed + pass.Failed, bytes + pass.Bytes);
+                cancelled = pass.Cancelled;
+                pause = pass.Pause;
+                if (cancelled || pause is null) break;
 
-        var planned = store.Entries(status: EntryStatus.Planned);
-        var jobs = planned.Where(e => e.Kind == EntryKind.File).Select(e => new CopyJob(e, BackupLayout.PathOf(options.BackupFolder, e))).ToList();
-        var copier = new ParallelCopier(options.Source, options.Writer, options.Tuning, options.RetryWait);
-        CopyPassResult pass;
-        try { pass = copier.Run(store, jobs, ct); }
-        finally { store.Flush(); }
-        if (pass.Pause is null && !pass.Cancelled) FinishFolders(store);
-        return new BackupRunResult(jobs.Count, pass.Copied, pass.Skipped, pass.Failed, pass.Bytes, partials, gone, pass.Pause, pass.Cancelled);
+                if (pause.Kind == PauseKind.TargetGone) Close(ref store);       // backup.db is on that drive
+                if (!WaitToResume(ref pause, target, ct, ref store, out var check)) break;
+                (reverified, mismatches) = (reverified + check.Checked, mismatches + check.Mismatches);
+                pause = null;
+            }
+            if (pause is null && !cancelled) FinishFolders(store!);
+            return new BackupRunResult(planned, copied, skipped, failed, bytes, partials, gone, pause, cancelled)
+                { Reverified = reverified, ReverifyMismatches = mismatches };
+        }
+        finally { Close(ref store); }
+    }
+
+    List<CopyJob> Jobs(BackupStore store) =>
+        store.Entries(status: EntryStatus.Planned).Where(e => e.Kind == EntryKind.File)
+            .Select(e => new CopyJob(e, BackupLayout.PathOf(options.BackupFolder, e))).ToList();
+
+    static long Estimate(VolumeFacts target, List<CopyJob> jobs)
+    {
+        var estimate = new SpaceEstimate(TargetDrive.FormatOf(target.FileSystem), target.ClusterBytes);
+        foreach (var j in jobs) estimate.Add(j.Entry.Size);
+        return estimate.Bytes;
+    }
+
+    BackupPause? AfterEach(CopyJob job, CopyResult r, FreeSpaceWatch? watch)
+    {
+        if (r.Outcome != CopyOutcome.Copied) return null;
+        lock (_gate)
+        {
+            _recent.AddLast(job.Entry with { HashXx3 = r.HashXx3, Size = r.Size, Status = EntryStatus.Copied });
+            if (_recent.Count > TargetDrive.ReverifyRowsAfterUnplug) _recent.RemoveFirst();
+            return watch?.Written(r.Size) is { } full ? new BackupPause(PauseKind.DiskFull, full) : null;
+        }
+    }
+
+    /// <summary>
+    /// Asks the owner until the cause is gone: the same drive is back (and, after an unplug of a drive without a journal,
+    /// the last copies are checked again), or there is room again. False: the owner stopped the run (<paramref name="pause"/>
+    /// is the last reason).
+    /// </summary>
+    bool WaitToResume(ref BackupPause pause, VolumeFacts? started, CancellationToken ct, ref BackupStore? store, out (int Checked, int Mismatches) check)
+    {
+        bool unplugged = pause.Kind == PauseKind.TargetGone;
+        check = (0, 0);
+        while (true)
+        {
+            if (!options.Control.WaitToContinue(pause, ct)) return false;
+            var now = options.Probe.Read(options.BackupFolder);
+            if (now is null)
+            {
+                pause = new BackupPause(PauseKind.TargetGone, "The backup drive is still not there. Plug it back in, then press Continue.");
+                continue;
+            }
+            if (started is not null && now.Serial != started.Serial)
+            {
+                pause = new BackupPause(PauseKind.TargetGone, "That is a different drive. Plug in the drive this backup started on, then press Continue.");
+                continue;
+            }
+            if (store is null)
+            {
+                try { store = BackupStore.Open(BackupLayout.Db(options.BackupFolder), options.Time); }
+                catch (Exception e) when (ParallelCopier.IsJournalFailure(e))
+                {
+                    pause = new BackupPause(PauseKind.TargetGone, $"The backup drive cannot be read yet: {e.Message}");
+                    continue;
+                }
+            }
+            if (pause.Kind == PauseKind.DiskFull && TargetDrive.SpaceRefusal(now.Root, now.FreeBytes, Estimate(now, Jobs(store))) is { } stillFull)
+            {
+                pause = new BackupPause(PauseKind.DiskFull, stillFull);
+                continue;
+            }
+            BackupLayout.RemovePartials(options.BackupFolder);
+            // No journal (exFAT): an unplug can leave the last files written wrong. A dirty bit Windows will not report counts as set.
+            if (unplugged && now.Dirty != false && !TargetDrive.FormatOf(now.FileSystem).HasJournal) check = Reverify(store);
+            return true;
+        }
+    }
+
+    (int Checked, int Mismatches) Reverify(BackupStore store)
+    {
+        List<BackupEntry> recent;
+        lock (_gate) recent = [.. _recent];
+        var byId = store.Entries(status: EntryStatus.Copied).ToDictionary(e => e.Id);
+        int mismatches = 0;
+        foreach (var e in recent)
+        {
+            if (!byId.TryGetValue(e.Id, out var row)) continue;          // not committed before the unplug: still planned
+            if (BackupVerifier.Check(BackupLayout.PathOf(options.BackupFolder, row), row, full: true) is null) continue;
+            store.MarkPlanned(row.Id, ReverifyReason);
+            mismatches++;
+        }
+        store.Flush();
+        lock (_gate) _recent.Clear();
+        return (recent.Count, mismatches);
+    }
+
+    static void Close(ref BackupStore? store)
+    {
+        try { store?.Dispose(); }
+        catch (Exception e) when (ParallelCopier.IsJournalFailure(e) || e is InvalidOperationException) { }
+        store = null;
     }
 
     /// <summary>Rows of an earlier run that this walk did not find (only for the roots walked now).</summary>
