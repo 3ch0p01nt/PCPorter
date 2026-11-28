@@ -26,6 +26,28 @@ public sealed partial class OldPcDrive
                 - config
         """;
 
+    /// <summary>Steam's appmanifest for Team Fortress 2 as Steam writes it (tabs, quoted keys, a non-ASCII name).</summary>
+    public const string Tf2Manifest = "\"AppState\"\n{\n\t\"appid\"\t\t\"440\"\n\t\"Universe\"\t\t\"1\"\n\t\"name\"\t\t\"Team Fortress 2\u2122\"\n" +
+        "\t\"StateFlags\"\t\t\"4\"\n\t\"installdir\"\t\t\"Team Fortress 2\"\n\t\"SizeOnDisk\"\t\t\"27136446362\"\n\t\"InstalledDepots\"\n\t{\n" +
+        "\t\t\"441\"\n\t\t{\n\t\t\t\"manifest\"\t\t\"8115433497545432367\"\n\t\t}\n\t}\n}\n";
+
+    /// <summary>Steam with three libraries (one on another drive of the old PC) and Epic with one game.</summary>
+    public void AddGameLibraries()
+    {
+        Raw(@"C:\Program Files (x86)\Steam\steamapps\libraryfolders.vdf",
+            "\"libraryfolders\"\n{\n\t\"0\"\n\t{\n\t\t\"path\"\t\t\"C:\\\\Program Files (x86)\\\\Steam\"\n\t\t\"apps\"\n\t\t{\n\t\t\t\"440\"\t\t\"27136446362\"\n\t\t}\n\t}\n" +
+            "\t\"1\"\n\t{\n\t\t\"path\"\t\t\"D:\\\\SteamLibrary\"\n\t\t\"apps\"\n\t\t{\n\t\t\t\"620\"\t\t\"12000000000\"\n\t\t}\n\t}\n" +
+            "\t\"2\"\n\t{\n\t\t\"path\"\t\t\"C:\\\\Games\\\\SteamLibrary\"\n\t\t\"apps\"\n\t\t{\n\t\t\t\"1145360\"\t\t\"15000000000\"\n\t\t}\n\t}\n}\n");
+        File.WriteAllBytes(Long(@"C:\Program Files (x86)\Steam\steamapps\appmanifest_440.acf"), System.Text.Encoding.UTF8.GetBytes(Tf2Manifest));
+        Raw(@"C:\Program Files (x86)\Steam\steamapps\appmanifest_9.acf", "not a manifest");
+        Raw(@"C:\Games\SteamLibrary\steamapps\appmanifest_1145360.acf", "\"AppState\"\n{\n\t\"appid\"\t\t\"1145360\"\n\t\"name\"\t\t\"Hades\"\n\t\"installdir\"\t\t\"Hades\"\n}\n");
+        Raw(@"C:\ProgramData\Epic\EpicGamesLauncher\Data\Manifests\0A1B2C3D.item",
+            """{ "FormatVersion": 0, "DisplayName": "Rocket League", "AppName": "Sugar", "InstallLocation": "C:\\Program Files\\Epic Games\\rocketleague", }""");
+        Raw(@"C:\ProgramData\Epic\EpicGamesLauncher\Data\Manifests\broken.item", "{ not json");
+        Raw(@"C:\ProgramData\Epic\UnrealEngineLauncher\LauncherInstalled.dat",
+            """{"InstallationList":[{"InstallLocation":"C:\\Program Files\\Epic Games\\rocketleague","AppName":"Sugar"}]}""");
+    }
+
     public void AddAppData()
     {
         const string Bob = @"C:\Users\bob\";
