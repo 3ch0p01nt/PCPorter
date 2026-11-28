@@ -28,15 +28,12 @@ public static class CaseFolder
         var check = CaseLocation.Check(outRoot, getEnv);
         if (!check.IsAllowed) throw new CaseLocationRejectedException(check.Reason!);
 
-        var warnings = new List<string>();
         var full = Path.GetFullPath(outRoot);
         RejectLinks(full);                  // the existing folders on the way, BEFORE anything is created through them
         Directory.CreateDirectory(full);
         RejectLinks(full);                  // and again, in case one was swapped in meanwhile
 
-        var format = formatOf(full);
-        if (format is { KeepsPermissions: false })
-            warnings.Add($"This drive uses {format.Name}, which cannot restrict who can read the files. Anyone with the drive can open the case. Consider BitLocker To Go.");
+        var warnings = FormatWarnings(formatOf(full));
 
         var root = Path.Combine(full, "PCPorter");
         if (Directory.Exists(root)) RejectLinks(root);
@@ -111,8 +108,13 @@ public static class CaseFolder
         catch (Exception e) when (e is IOException or ArgumentException or UnauthorizedAccessException) { return null; }
     }
 
+    /// <summary>The save-drive warning for a drive that cannot keep permissions (exFAT, FAT32); none otherwise.</summary>
+    internal static List<string> FormatWarnings(VolumeFormat? format) => format is { KeepsPermissions: false }
+        ? [$"This drive uses {format.Name}, which cannot restrict who can read the files. Anyone with the drive can open the case. Consider BitLocker To Go."]
+        : [];
+
     /// <summary>Any reparse point among the existing folders of <paramref name="path"/> (checked from the root down, links not followed) is refused.</summary>
-    static void RejectLinks(string path)
+    internal static void RejectLinks(string path)
     {
         var drive = path.StartsWith(@"\\?\", StringComparison.Ordinal) ? path[4..] : path;
         if (drive.Length < 3 || drive[1] != ':') throw new CaseLocationRejectedException(@"Pick a full folder path, for example E:\PCPorter.");

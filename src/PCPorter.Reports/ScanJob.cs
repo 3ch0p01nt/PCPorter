@@ -97,13 +97,12 @@ public static partial class ScanJob
             software?.Open(@"Microsoft\Cryptography")?.GetString("MachineGuid"), computer,
             software?.Open(@"Microsoft\Windows NT\CurrentVersion")?.GetString("CurrentBuild"), source.ReadRoot);
 
-        var folder = CaseFolder.Create(outRoot, started, computer ?? (source.IsLive ? Environment.MachineName : "OldPC"));
-        var work = CaseFolder.WorkFolderFor(folder.Path);              // temporary copies: on the system drive, not the save drive
+        // Dispose removes the work folder (temporary copies, on the system drive) and, unless Keep() ran, the case folder.
+        using var folder = CaseRun.Create(outRoot, started, computer ?? (source.IsLive ? Environment.MachineName : "OldPC"), options.OfflineRoot);
         var scanDir = Path.Combine(folder.Path, "scan");
-        bool saved = false;                                           // case.db and the exports hold this scan's results
         try
         {
-            CaseFolder.CreateWork(folder.Path);
+            var work = folder.OpenWork();
             CaseFolder.CreatePrivate(scanDir);
             var warnings = new List<string>(folder.Warnings);
             var activity = new List<object>();
@@ -139,7 +138,7 @@ public static partial class ScanJob
                     db.FinishScan(scanId, DateTimeOffset.UtcNow, StatusOf(OutcomeOf(run, !source.IsLive)));
                 });
             }
-            saved = true;
+            folder.Keep();                                            // case.db and the exports hold this scan's results
 
             var activityPath = Path.Combine(scanDir, "activity.json");
             File.WriteAllText(activityPath, JsonSerializer.Serialize(new
@@ -161,17 +160,9 @@ public static partial class ScanJob
         {
             // Nothing useful yet: remove the empty case so no unnamed folder is left behind. Otherwise keep the saved
             // results and say where they are.
-            if (!saved && TryDelete(folder.Path)) throw new ScanJobFailedException(null, ex);
+            // results and say where they are. A Cancel before saving: Dispose removes the case.
+            if (folder.Discard()) throw new ScanJobFailedException(null, ex);
             throw new ScanJobFailedException(folder.Path, ex);
-        }
-        catch (OperationCanceledException)
-        {
-            if (!saved) TryDelete(folder.Path);
-            throw;
-        }
-        finally
-        {
-            try { if (Directory.Exists(work)) Directory.Delete(work, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
         }
     }
 
@@ -200,13 +191,6 @@ public static partial class ScanJob
                 return PCPorter.Core.Cli.ExitCodes.FindingsFound;
         }
         return outcome == ScanOutcome.Ok ? PCPorter.Core.Cli.ExitCodes.Ok : PCPorter.Core.Cli.ExitCodes.Partial;
-    }
-
-    /// <summary>Deletes a case folder this run created (never through a link: CaseFolder refused those). False if anything is left.</summary>
-    static bool TryDelete(string path)
-    {
-        try { if (Directory.Exists(path)) Directory.Delete(path, true); return true; }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
     }
 
     static string UniqueKind(string kind, HashSet<string> used)

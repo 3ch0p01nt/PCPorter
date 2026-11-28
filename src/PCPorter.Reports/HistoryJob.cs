@@ -40,12 +40,11 @@ public static class HistoryJob
         options ??= new HistoryJobOptions();
         var when = now ?? DateTimeOffset.UtcNow;
         // Another PC's drive: never write the case onto it (compared by real volume location, not by the text of the paths).
-        if (!source.IsLive && CaseLocation.Check(outRoot, source.ReadRoot) is { IsAllowed: false } refused)
-            throw new CaseLocationRejectedException(refused.Reason!);
-        var folder = CaseFolder.Create(outRoot, when);
+        using var folder = CaseRun.Create(outRoot, when, scannedRoot: source.IsLive ? null : source.ReadRoot);
+        folder.Keep();                                                          // the case stays even when the run fails
         // Temporary copies (browser history files, WebCacheV01.dat) go to the system drive: they can pass FAT32's 4 GB limit
-        // and must stay private even when the save drive cannot keep permissions.
-        var work = CaseFolder.CreateWork(folder.Path);
+        // and must stay private even when the save drive cannot keep permissions. Dispose removes them (best effort).
+        var work = folder.OpenWork();
 
         var notes = new List<string>(source.Notes);
         notes.AddRange(options.ExtraNotes ?? []);
@@ -86,95 +85,67 @@ public static class HistoryJob
             coverage.Add(new ProfileCoverage(profile, 0, null, null, "Could not be read; see the processing notes."));
         }
 
-        try
+        using (SourceFiles.Confine(source.ReadRoot))
         {
-            using (SourceFiles.Confine(source.ReadRoot))
+            var webCaches = new List<BrowserProfile>();
+            foreach (var user in users)
             {
-                var webCaches = new List<BrowserProfile>();
-                foreach (var user in users)
+                ct.ThrowIfCancellationRequested();
+                progress?.Report($"{user.UserName}: looking for browsers");
+                foreach (var profile in BrowserProfileFinder.Find(user.UserName, user.ProfilePath!, warnings))
                 {
                     ct.ThrowIfCancellationRequested();
-                    progress?.Report($"{user.UserName}: looking for browsers");
-                    foreach (var profile in BrowserProfileFinder.Find(user.UserName, user.ProfilePath!, warnings))
+                    if (profile.Family == BrowserFamily.WebCache) { webCaches.Add(profile); continue; }
+                    progress?.Report($"{user.UserName}: {profile.Browser} ({profile.Name})");
+                    try
                     {
-                        ct.ThrowIfCancellationRequested();
-                        if (profile.Family == BrowserFamily.WebCache) { webCaches.Add(profile); continue; }
-                        progress?.Report($"{user.UserName}: {profile.Browser} ({profile.Name})");
-                        try
-                        {
-                            var h = profile.Family == BrowserFamily.Firefox
-                                ? FirefoxHistoryReader.Read(profile, work, onDisk, ct)
-                                : ChromiumHistoryReader.Read(profile, work, onDisk, ct);
-                            Absorb(profile, h, profile.Family == BrowserFamily.Firefox ? FirefoxRetention : ChromiumRetention);
-                        }
-                        catch (Exception ex) when (ex is not OperationCanceledException) { Failed(profile, ex); }
+                        var h = profile.Family == BrowserFamily.Firefox
+                            ? FirefoxHistoryReader.Read(profile, work, onDisk, ct)
+                            : ChromiumHistoryReader.Read(profile, work, onDisk, ct);
+                        Absorb(profile, h, profile.Family == BrowserFamily.Firefox ? FirefoxRetention : ChromiumRetention);
                     }
+                    catch (Exception ex) when (ex is not OperationCanceledException) { Failed(profile, ex); }
                 }
-                if (webCaches.Count > 0)
-                    ReadWebCaches(source, options, webCaches, work, onDisk, notes, progress, ct, (p, read) =>
-                    {
-                        try { if (read() is { } h) Absorb(p, h, WebCacheRetention); }    // null: not read, a note says why
-                        catch (Exception ex) when (ex is not OperationCanceledException) { Failed(p, ex); }
-                    });
-
-                if (RestorePointRoots(source, options, notes) is { Count: > 0 } roots && users.Count > 0)
+            }
+            if (webCaches.Count > 0)
+                ReadWebCaches(source, options, webCaches, work, onDisk, notes, progress, ct, (p, read) =>
                 {
-                    progress?.Report($"Looking for older history in {roots.Count} restore point(s)");
-                    var rp = RestorePointHistory.Read(users.Select(u => new RestorePointUser(u.UserName, u.ProfilePath!)).ToList(), liveKeys, roots, work, ct);
-                    visits.AddRange(rp.Visits); notes.AddRange(rp.Notes); warnings.AddRange(rp.Warnings);
-                    foreach (var p in rp.Profiles)
-                    {
-                        profiles.Add(p);
-                        coverage.Add(new ProfileCoverage(p, 0, null, null, "No longer on this PC: found only in restore points."));
-                    }
+                    try { if (read() is { } h) Absorb(p, h, WebCacheRetention); }    // null: not read, a note says why
+                    catch (Exception ex) when (ex is not OperationCanceledException) { Failed(p, ex); }
+                });
+
+            if (RestorePointRoots(source, options, notes) is { Count: > 0 } roots && users.Count > 0)
+            {
+                progress?.Report($"Looking for older history in {roots.Count} restore point(s)");
+                var rp = RestorePointHistory.Read(users.Select(u => new RestorePointUser(u.UserName, u.ProfilePath!)).ToList(), liveKeys, roots, work, ct);
+                visits.AddRange(rp.Visits); notes.AddRange(rp.Notes); warnings.AddRange(rp.Warnings);
+                foreach (var p in rp.Profiles)
+                {
+                    profiles.Add(p);
+                    coverage.Add(new ProfileCoverage(p, 0, null, null, "No longer on this PC: found only in restore points."));
                 }
             }
-
-            // The copies are no longer needed: remove them before writing anything else, and say so if that fails.
-            if (!DeleteWork(work))
-                warnings.Add($"The temporary work folder {work} could not be deleted; it holds private copies of browser files. " +
-                             "Delete it by hand when PCPorter is closed.");
-
-            var scan = new HistoryScan(profiles, coverage, visits.OrderBy(v => v.When).ToList(), searches.OrderBy(s => s.When).ToList(),
-                downloads.OrderBy(d => d.Started).ToList(), bookmarks, tabs, forms, notes, warnings) { TimeZone = ScannedTimeZone(source) };
-
-            using (var db = CaseDb.Open(Path.Combine(folder.Path, "case.db")))
-                db.Insert(Rows(scan));
-
-            var version = typeof(HistoryJob).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "dev";
-            var computer = source.IsLive ? Environment.MachineName : $"Drive {source.ReadRoot}";
-            var meta = new ReportMeta(computer, when, version, users.Select(u => u.UserName).ToList(), options.AllUsers || !source.IsLive);
-            // The report lists the case-folder warnings (e.g. a drive that cannot keep it private) with the rest; the
-            // result keeps them apart, so the page and the CLI show them as notes and never count them as unread parts.
-            var report = HistoryReport.WriteFile(scan with { Warnings = [.. folder.Warnings, .. warnings] }, meta, folder.Path);
-            return new HistoryJobResult(report, folder.Path, scan, folder.Warnings);
         }
-        finally
-        {
-            DeleteWork(work);                                                   // a failed or cancelled run: best effort
-        }
+
+        // The copies are no longer needed: remove them before writing anything else, and say so if that fails.
+        if (!folder.DeleteWork())
+            warnings.Add($"The temporary work folder {work} could not be deleted; it holds private copies of browser files. " +
+                         "Delete it by hand when PCPorter is closed.");
+
+        var scan = new HistoryScan(profiles, coverage, visits.OrderBy(v => v.When).ToList(), searches.OrderBy(s => s.When).ToList(),
+            downloads.OrderBy(d => d.Started).ToList(), bookmarks, tabs, forms, notes, warnings) { TimeZone = ScannedTimeZone(source) };
+
+        using (var db = CaseDb.Open(Path.Combine(folder.Path, "case.db")))
+            db.Insert(Rows(scan));
+
+        var version = typeof(HistoryJob).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "dev";
+        var computer = source.IsLive ? Environment.MachineName : $"Drive {source.ReadRoot}";
+        var meta = new ReportMeta(computer, when, version, users.Select(u => u.UserName).ToList(), options.AllUsers || !source.IsLive);
+        // The report lists the case-folder warnings (e.g. a drive that cannot keep it private) with the rest; the
+        // result keeps them apart, so the page and the CLI show them as notes and never count them as unread parts.
+        var report = HistoryReport.WriteFile(scan with { Warnings = [.. folder.Warnings, .. warnings] }, meta, folder.Path);
+        return new HistoryJobResult(report, folder.Path, scan, folder.Warnings);
     }
-
-    /// <summary>Deletes the work folder, retrying while a file in it is still briefly held (SQLite, ESE, antivirus). True when it is gone.</summary>
-    static bool DeleteWork(string work)
-    {
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
-        for (int attempt = 1; ; attempt++)
-        {
-            try
-            {
-                if (Directory.Exists(work)) Directory.Delete(work, true);
-                return true;
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-            {
-                if (attempt >= WorkDeleteAttempts) return !Directory.Exists(work);
-                Thread.Sleep(100 * attempt);
-            }
-        }
-    }
-
-    const int WorkDeleteAttempts = 5;
 
     /// <summary>Live: the account signed in to Windows (every account with AllUsers). Offline: every account. Unavailable profiles become notes.</summary>
     static List<UserProfile> Users(ISystemSource source, HistoryJobOptions options, List<string> notes)

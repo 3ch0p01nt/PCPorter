@@ -33,26 +33,16 @@ public static class ThumbnailJob
     {
         options ??= new ThumbnailJobOptions();
         var when = now ?? DateTimeOffset.UtcNow;
-        var folder = CaseFolder.Create(outRoot, when);
+        // Dispose also runs on Cancel or a failure: it removes the work folder (it can hold a copy of the search index, on
+        // the system drive) and, without a report, the whole case: nobody would know the extracted private pictures are there.
+        using var folder = CaseRun.Create(outRoot, when);
         var reportFolder = Path.Combine(folder.Path, "Thumbnails");
         CaseFolder.CreatePrivate(reportFolder);
         var imagesFolder = Path.Combine(reportFolder, "thumbs");
-        var work = CaseFolder.WorkFolderFor(folder.Path);   // the search-index copy: on the system drive, not the save drive
-        bool reportWritten = false;
-        try
-        {
-            CaseFolder.CreateWork(folder.Path);
-            var result = Collect();
-            reportWritten = true;
-            return result;
-        }
-        finally
-        {
-            // Also on Cancel or a failure: the work folder can hold a copy of the search index.
-            TryDelete(work);
-            // Without a report nobody would know the extracted private pictures are there: remove the whole case.
-            if (!reportWritten) TryDelete(folder.Path);
-        }
+        var work = folder.OpenWork();
+        var result = Collect();
+        folder.Keep();
+        return result;
 
         ThumbnailJobResult Collect()
         {
@@ -120,16 +110,6 @@ public static class ThumbnailJob
         var meta = new ReportMeta(Environment.MachineName, when, version, sources.Select(s => s.User).ToList(), options.AllUsers);
         var report = GalleryReport.WriteFile(scan, meta, reportFolder);
         return new ThumbnailJobResult(report, folder.Path, scan, folder.Warnings);
-        }
-    }
-
-    static void TryDelete(string path)
-    {
-        // A file can be briefly held (antivirus, the search indexer): retry a few times.
-        for (int attempt = 0; attempt < 5; attempt++)
-        {
-            try { if (Directory.Exists(path)) Directory.Delete(path, true); return; }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Thread.Sleep(100 * (attempt + 1)); }
         }
     }
 }
