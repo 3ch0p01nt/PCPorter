@@ -21,6 +21,10 @@ public sealed class BackupRunOptions
     public TimeProvider Time { get; init; } = TimeProvider.System;
     /// <summary>The wait between read retries (tests: none).</summary>
     public Action<TimeSpan, CancellationToken>? RetryWait { get; init; }
+    /// <summary>Progress, at most every <see cref="BackupRun.ProgressEvery"/> (phase changes at once). Called from copy threads.</summary>
+    public IProgress<BackupProgress>? Progress { get; init; }
+    /// <summary>Test seam for SetThreadExecutionState (the sleep block).</summary>
+    public Func<uint, uint>? ExecutionState { get; init; }
 }
 
 /// <summary>What a run did. <see cref="Pause"/>: it stopped for a reason the owner has to fix; the next run (or Continue) goes on.</summary>
@@ -44,11 +48,42 @@ public sealed class BackupRun(BackupRunOptions options)
     public const string GoneReason = "No longer on the old PC (deleted or moved since the last backup).";
     public const string ReverifyReason = "The copy did not match when it was checked again after the drive was unplugged.";
 
+    public static readonly TimeSpan ProgressEvery = TimeSpan.FromMilliseconds(250);
+
     readonly Lock _gate = new();
     readonly LinkedList<BackupEntry> _recent = new();        // last copies, oldest first (re-verify after an unplug)
+    EtaModel? _eta;
+    int _filesTotal;
+    long _bytesTotal;
+    DateTimeOffset _lastReport = DateTimeOffset.MinValue;
 
+    /// <summary>Runs the backup on this thread (the sleep block belongs to it).</summary>
     public BackupRunResult Run(CancellationToken ct = default)
     {
+        using var awake = new SleepBlock(options.ExecutionState);
+        var result = RunAwake(ct);
+        Report(BackupPhase.Done, force: true, result.Pause?.Message);
+        return result;
+    }
+
+    void Report(BackupPhase phase, bool force = false, string? message = null)
+    {
+        if (options.Progress is null) return;
+        BackupProgress p;
+        lock (_gate)
+        {
+            var now = options.Time.GetUtcNow();
+            if (!force && now - _lastReport < ProgressEvery) return;
+            _lastReport = now;
+            p = new BackupProgress(phase, _eta?.FilesDone ?? 0, _filesTotal, _eta?.BytesDone ?? 0, _bytesTotal,
+                phase == BackupPhase.Copying ? _eta?.BytesPerSecond : null, phase == BackupPhase.Copying ? _eta?.Remaining : null, message);
+        }
+        options.Progress.Report(p);
+    }
+
+    BackupRunResult RunAwake(CancellationToken ct)
+    {
+        Report(BackupPhase.Planning, force: true);
         Directory.CreateDirectory(options.BackupFolder);
         var target = options.Probe.Read(options.BackupFolder);
         BackupStore? store = BackupStore.Open(BackupLayout.Db(options.BackupFolder), options.Time);
@@ -65,7 +100,17 @@ public sealed class BackupRun(BackupRunOptions options)
             while (true)
             {
                 var jobs = Jobs(store!);
-                if (planned == 0) planned = jobs.Count;
+                if (_eta is null)
+                {
+                    planned = jobs.Count;
+                    lock (_gate)
+                    {
+                        (_filesTotal, _bytesTotal) = (jobs.Count, jobs.Sum(j => j.Entry.Size));
+                        _eta = new EtaModel(options.Time, _bytesTotal, _filesTotal);
+                    }
+                }
+                lock (_gate) _eta!.Restart();          // a pause does not count as slow copying
+                Report(BackupPhase.Copying, force: true);
                 var watch = target is null ? null : new FreeSpaceWatch(options.Probe, target.Root, Estimate(target, jobs));
                 var copier = new ParallelCopier(options.Source, options.Writer, options.Tuning, options.RetryWait, (job, r) => AfterEach(job, r, watch));
                 var pass = copier.Run(store!, jobs, ct, () => options.Control.PauseRequested);
@@ -75,11 +120,16 @@ public sealed class BackupRun(BackupRunOptions options)
                 if (cancelled || pause is null) break;
 
                 if (pause.Kind == PauseKind.TargetGone) Close(ref store);       // backup.db is on that drive
+                Report(BackupPhase.Paused, force: true, pause.Message);
                 if (!WaitToResume(ref pause, target, ct, ref store, out var check)) break;
                 (reverified, mismatches) = (reverified + check.Checked, mismatches + check.Mismatches);
                 pause = null;
             }
-            if (pause is null && !cancelled) FinishFolders(store!);
+            if (pause is null && !cancelled)
+            {
+                Report(BackupPhase.Finishing, force: true);
+                FinishFolders(store!);
+            }
             return new BackupRunResult(planned, copied, skipped, failed, bytes, partials, gone, pause, cancelled)
                 { Reverified = reverified, ReverifyMismatches = mismatches };
         }
@@ -99,13 +149,19 @@ public sealed class BackupRun(BackupRunOptions options)
 
     BackupPause? AfterEach(CopyJob job, CopyResult r, FreeSpaceWatch? watch)
     {
-        if (r.Outcome != CopyOutcome.Copied) return null;
+        BackupPause? pause = null;
         lock (_gate)
         {
-            _recent.AddLast(job.Entry with { HashXx3 = r.HashXx3, Size = r.Size, Status = EntryStatus.Copied });
-            if (_recent.Count > TargetDrive.ReverifyRowsAfterUnplug) _recent.RemoveFirst();
-            return watch?.Written(r.Size) is { } full ? new BackupPause(PauseKind.DiskFull, full) : null;
+            _eta?.FileDone(job.Entry.Size);
+            if (r.Outcome == CopyOutcome.Copied)
+            {
+                _recent.AddLast(job.Entry with { HashXx3 = r.HashXx3, Size = r.Size, Status = EntryStatus.Copied });
+                if (_recent.Count > TargetDrive.ReverifyRowsAfterUnplug) _recent.RemoveFirst();
+                if (watch?.Written(r.Size) is { } full) pause = new BackupPause(PauseKind.DiskFull, full);
+            }
         }
+        Report(BackupPhase.Copying);
+        return pause;
     }
 
     /// <summary>
