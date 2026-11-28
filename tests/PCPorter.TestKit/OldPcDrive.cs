@@ -90,7 +90,11 @@ public sealed partial class OldPcDrive : IDisposable
             .Key(@"Software\Microsoft\Windows NT\CurrentVersion\Windows", k => k.Str("Load", @"C:\Users\bob\AppData\Local\Temp\l.exe"))
             .Key(@"Environment", k => k.Str("UserInitMprLogonScript", @"C:\Users\bob\AppData\Roaming\logon.vbs"))
             .Key(@"Software\Classes\ms-settings\shell\open\command", k => k.Str("", @"C:\Users\bob\AppData\Local\Temp\bypass.exe"))   // UAC bypass
-            .Key(@"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders", k => k.Exp("Startup", @"%USERPROFILE%\Music\Start")),
+            .Key(@"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders", k => k.Exp("Startup", @"%USERPROFILE%\Music\Start"))
+            // Explorer's run counters (UserAssist, ROT13 names): the portable tool was last started in January 2024.
+            .Key(@"Software\Microsoft\Windows\CurrentVersion\Explorer\UserAssist\{CEBFF5CD-ACE2-4F4F-9178-9926F41749EA}\Count", k => k
+                .Bin(Rot13(@"C:\Tools\PortaTool\porta.exe"), UserAssistV5(3, new DateTime(2024, 1, 15, 9, 30, 0, DateTimeKind.Utc)))
+                .Bin(Rot13("UEME_CTLSESSION"), new byte[1612])),
             Path.Combine(bob, "NTUSER.DAT"));
         Text(@"C:\Users\Public\a.bat", "@echo off");
         Exe(@"C:\ProgramData\Svc\svc.exe");
@@ -129,6 +133,22 @@ public sealed partial class OldPcDrive : IDisposable
         WingetCatalog(At(@"C:\Program Files\WindowsApps\Microsoft.Winget.Source_2026.1126.1.0_neutral__8wekyb3d8bbwe\Public\index.db"));
         PlantBrowsers();
     }
+
+    /// <summary>A UserAssist value in the Windows 7+ layout: 72 bytes, run count at 4, last run FILETIME at 60.</summary>
+    public static byte[] UserAssistV5(uint runCount, DateTime lastRunUtc)
+    {
+        var data = new byte[72];
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(4), runCount);
+        System.Buffers.Binary.BinaryPrimitives.WriteInt64LittleEndian(data.AsSpan(60), lastRunUtc.ToFileTimeUtc());
+        return data;
+    }
+
+    public static string Rot13(string s) => new(s.Select(c => c switch
+    {
+        >= 'a' and <= 'z' => (char)('a' + (c - 'a' + 13) % 26),
+        >= 'A' and <= 'Z' => (char)('A' + (c - 'A' + 13) % 26),
+        _ => c,
+    }).ToArray());
 
     static RegSpec App(RegSpec k, string name, string? version, string? publisher)
     {

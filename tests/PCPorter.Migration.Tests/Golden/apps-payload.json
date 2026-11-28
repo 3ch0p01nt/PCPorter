@@ -136,9 +136,12 @@
       "kind": "portable",
       "plan": "checklist",
       "selected": false,
-      "reason": "A portable app: its folder is in the backup; programs are not copied, so download it again.",
+      "reason": "A portable app: its folder is in the backup; programs are not copied, so download it again. Not used on the old PC since 2024-01-15.",
       "userOnly": false,
-      "source": "lnk:C:\\Tools\\PortaTool\\porta.exe"
+      "source": "lnk:C:\\Tools\\PortaTool\\porta.exe",
+      "lastUsed": "2024-01-15T09:30:00+00:00",
+      "runCount": 3,
+      "notUsedInAYear": true
     },
     {
       "name": "PyCharm Community Edition 2025.1",

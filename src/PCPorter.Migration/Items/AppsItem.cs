@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using PCPorter.Collectors;
 using PCPorter.Collectors.Apps;
 using PCPorter.Collectors.Security;
+using PCPorter.Migration.Apps;
 using PCPorter.Migration.Backup;
 
 namespace PCPorter.Migration.Items;
@@ -91,13 +92,25 @@ public sealed partial class AppsItem(Func<BackupContext, IReadOnlyList<Installed
 
     public IReadOnlyList<PlanEntry> Inventory(BackupContext context, CancellationToken ct)
     {
-        _planned = Plan(_apps(context));
+        _planned = PlanFor(context);
         return _planned.Select(a => new PlanEntry(Id, Key(a), a.Name, Selected: a.Selected, Note: a.Reason)).ToList();
+    }
+
+    IReadOnlyList<AppEntry> PlanFor(BackupContext context) => Plan(_apps(context), Usage(context.OldPc), context.Time.GetUtcNow());
+
+    /// <summary>Every user's UserAssist counters on the old PC (none when there is no old-PC view).</summary>
+    static IReadOnlyList<UserAssistEntry> Usage(Collectors.Sources.ISystemSource? oldPc)
+    {
+        if (oldPc is null) return [];
+        var all = new List<UserAssistEntry>();
+        foreach (var u in oldPc.Users)
+            all.AddRange(UserAssist.Read(oldPc.OpenHive(Collectors.Sources.Hive.NtUser, u), oldPc.OriginalSystemDrive, u.OriginalPath));
+        return all;
     }
 
     public ItemResult Backup(BackupContext context, BackupStore store, IReadOnlyList<PlanEntry> selected, CancellationToken ct)
     {
-        var planned = _planned ?? Plan(_apps(context));
+        var planned = _planned ?? PlanFor(context);
         var ticked = selected.Select(s => s.Key).ToHashSet(StringComparer.Ordinal);
         var list = planned.Select(a => a with { Selected = ticked.Contains(Key(a)) }).ToList();
         var notes = new List<string>();
@@ -115,8 +128,60 @@ public sealed partial class AppsItem(Func<BackupContext, IReadOnlyList<Installed
     }
 
     /// <summary>How each app comes back, in a stable order (name, then version).</summary>
-    public static IReadOnlyList<AppEntry> Plan(IEnumerable<InstalledApp> apps) =>
-        apps.Select(PlanOne).OrderBy(a => a.Name, StringComparer.OrdinalIgnoreCase).ThenBy(a => a.Version, StringComparer.Ordinal).ThenBy(a => a.Source, StringComparer.Ordinal).ToList();
+    /// <param name="usage">UserAssist counters: last run and run count per app; an app last run over 12 months before <paramref name="now"/> is unticked.</param>
+    public static IReadOnlyList<AppEntry> Plan(IEnumerable<InstalledApp> apps, IReadOnlyList<UserAssistEntry>? usage = null, DateTimeOffset? now = null) =>
+        apps.Select(a => WithUsage(PlanOne(a), a, usage ?? [], now ?? DateTimeOffset.UtcNow))
+            .OrderBy(a => a.Name, StringComparer.OrdinalIgnoreCase).ThenBy(a => a.Version, StringComparer.Ordinal).ThenBy(a => a.Source, StringComparer.Ordinal).ToList();
+
+    static AppEntry WithUsage(AppEntry entry, InstalledApp app, IReadOnlyList<UserAssistEntry> usage, DateTimeOffset now)
+    {
+        var folder = AppFolder(app);
+        var pfn = app.PackageFamilyName;
+        var hits = usage.Where(u =>
+            (folder is not null && u.Path is { } p && p.StartsWith(folder + "\\", StringComparison.OrdinalIgnoreCase)) ||
+            (pfn is not null && u.Name.StartsWith(pfn + "!", StringComparison.OrdinalIgnoreCase))).ToList();
+        if (hits.Count == 0) return entry;
+        var last = hits.Max(h => h.LastRun);
+        bool stale = last is { } l && l < now.AddMonths(-12);
+        return entry with
+        {
+            LastUsed = last,
+            RunCount = (int)Math.Min(hits.Sum(h => (long)h.RunCount), int.MaxValue),
+            NotUsedInAYear = last is null ? null : stale,
+            Selected = entry.Selected && !stale,
+            Reason = stale ? Join(entry.Reason, $"Not used on the old PC since {last:yyyy-MM-dd}{(entry.Selected ? ": unticked" : "")}.") : entry.Reason,
+        };
+    }
+
+    static string Join(string? a, string b) => a is null ? b : a + " " + b;
+
+    /// <summary>The app's own folder (where its programs are), or null when it is unknown or a shared folder.</summary>
+    static string? AppFolder(InstalledApp app)
+    {
+        var folder = Clean(app.InstallLocation) ?? (ExeOf(app.UninstallString) is { } exe ? Path.GetDirectoryName(exe) : null);
+        if (folder is null || folder.Split('\\').Length < 3) return null;          // C:\ or C:\Tools: too wide
+        var rest = folder[3..];
+        string[] shared = ["Program Files", "Program Files (x86)", @"Program Files\Common Files", @"Program Files (x86)\Common Files", "ProgramData"];
+        if (shared.Any(s => rest.Equals(s, StringComparison.OrdinalIgnoreCase)) || rest.StartsWith(@"Windows", StringComparison.OrdinalIgnoreCase)
+            || rest.StartsWith(@"ProgramData\Package Cache", StringComparison.OrdinalIgnoreCase) || rest.EndsWith(@"\AppData\Local\Programs", StringComparison.OrdinalIgnoreCase))
+            return null;
+        return folder;
+    }
+
+    static string? Clean(string? path)
+    {
+        var p = path?.Trim().Trim('"').Replace('/', '\\').TrimEnd('\\');
+        return p is { Length: > 3 } && char.IsAsciiLetter(p[0]) && p[1] == ':' && p[2] == '\\' ? p : null;
+    }
+
+    /// <summary>The program at the start of a command line ("C:\x\uninst.exe" /S -> C:\x\uninst.exe).</summary>
+    static string? ExeOf(string? commandLine)
+    {
+        if (string.IsNullOrWhiteSpace(commandLine)) return null;
+        var c = commandLine.Trim();
+        var exe = c.StartsWith('"') ? c[1..].Split('"')[0] : c.IndexOf(".exe", StringComparison.OrdinalIgnoreCase) is var i and > 0 ? c[..(i + 4)] : c.Split(' ')[0];
+        return Clean(exe);
+    }
 
     static AppEntry PlanOne(InstalledApp app)
     {
