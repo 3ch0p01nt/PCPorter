@@ -147,15 +147,21 @@ public static class CaseLocation
         foreach (var part in full.Split('\\'))
         {
             // Environment variables belong to whoever elevated, so also catch OneDrive folders by name.
-            if (part.Equals("OneDrive", StringComparison.OrdinalIgnoreCase) || part.StartsWith("OneDrive - ", StringComparison.OrdinalIgnoreCase))
-                return $"This folder looks synced by OneDrive ({part}). {PickLocal}";
-            foreach (var synced in SyncedFolderNames)
-                if (part.Equals(synced, StringComparison.OrdinalIgnoreCase)
-                    || part.StartsWith(synced + " (", StringComparison.OrdinalIgnoreCase))
-                    return $"This folder looks cloud-synced ({part}). {PickLocal}";
+            if (IsOneDriveName(part)) return $"This folder looks synced by OneDrive ({part}). {PickLocal}";
+            if (IsSyncedFolderName(part)) return $"This folder looks cloud-synced ({part}). {PickLocal}";
         }
         return null;
     }
+
+    /// <summary>
+    /// A folder name cloud sync apps use: OneDrive, "OneDrive - Contoso", Dropbox, Google Drive, iCloudDrive, Box (also
+    /// with a suffix like "Dropbox (Personal)"). Shared with the backup's excludes.
+    /// </summary>
+    public static bool IsSyncedFolderName(string name) =>
+        IsOneDriveName(name) || SyncedFolderNames.Any(s => name.Equals(s, StringComparison.OrdinalIgnoreCase) || name.StartsWith(s + " (", StringComparison.OrdinalIgnoreCase));
+
+    static bool IsOneDriveName(string part) =>
+        part.Equals("OneDrive", StringComparison.OrdinalIgnoreCase) || part.StartsWith("OneDrive - ", StringComparison.OrdinalIgnoreCase);
 
     static bool IsDrivePath(string p) => p.Length >= 2 && char.IsAsciiLetter(p[0]) && p[1] == ':' && (p.Length == 2 || p[2] == '\\');
 

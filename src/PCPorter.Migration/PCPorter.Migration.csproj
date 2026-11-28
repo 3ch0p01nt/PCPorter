@@ -11,7 +11,7 @@
 
   <ItemGroup>
     <!-- Built-in app rules (docs/rules-format.md), embedded so the shipped set cannot be swapped next to the EXE. -->
-    <EmbeddedResource Include="rules\apps\*.json" LogicalName="rules/apps/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Rules\apps\*.json" LogicalName="rules/apps/%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>
