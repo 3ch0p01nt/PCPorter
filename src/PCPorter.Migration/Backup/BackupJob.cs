@@ -1,19 +1,13 @@
+using PCPorter.Migration.Files;
+using PCPorter.Migration.Items;
+using PCPorter.Migration.Rules;
+
 namespace PCPorter.Migration.Backup;
 
-/// <summary>What a backup item (Phase 2: apps, settings, secrets, browsers) gets after the file copy.</summary>
-/// <param name="Store">backup.db, open for writing (payloads, extra rows).</param>
-public sealed record BackupItemContext(BackupStore Store, string BackupFolder, BackupSource Source);
-
-/// <summary>
-/// The seam for Phase 2 items (plan 5.1: "items' Backup" runs after the files). IMigrationItem (task 2.1) implements it.
-/// </summary>
-public interface IBackupItem
+public sealed record ItemOutcome(string Id, bool Ok, string? Error)
 {
-    string Id { get; }
-    void Backup(BackupItemContext context, CancellationToken ct);
+    public IReadOnlyList<string> Notes { get; init; } = [];
 }
-
-public sealed record ItemOutcome(string Id, bool Ok, string? Error);
 
 /// <summary>Null <see cref="Run"/>: the pre-flight refused (see its findings).</summary>
 public sealed record BackupJobResult(PreflightResult Preflight, BackupRunResult? Run, IReadOnlyList<ItemOutcome> Items)
@@ -23,17 +17,23 @@ public sealed record BackupJobResult(PreflightResult Preflight, BackupRunResult?
 }
 
 /// <summary>
-/// One whole backup (plan 5.1): pre-flight, then the file run confined to the source (old drive, image), then each item's
-/// Backup, then the run facts in backup.db's meta table. What the app's wizard (6.2), the CLI (6.4) and Gate 1 call.
+/// One whole backup (plan 5.1): pre-flight, each item's Inventory (read-only), then the file run confined to the source
+/// (old drive, image), then each item's Backup with its selection, then the run facts in backup.db's meta table. What
+/// the app's wizard (6.2), the CLI (6.4) and Gate 1 call.
 /// </summary>
 public static class BackupJob
 {
+    /// <param name="rules">The app rules in force; the excludes and the items use the same set. Default: the built-in rules.</param>
+    /// <param name="select">The owner's choice per item from its inventory (the wizard's selection tree); default: what is ticked by default.</param>
     public static BackupJobResult Run(BackupSource source, PreflightInput preflight, IReadOnlyList<IBackupItem>? items = null,
-        Func<BackupRunOptions, BackupRunOptions>? configure = null, CancellationToken ct = default)
+        Func<BackupRunOptions, BackupRunOptions>? configure = null, CancellationToken ct = default, RuleSet? rules = null,
+        Func<IBackupItem, IReadOnlyList<PlanEntry>, IReadOnlyList<PlanEntry>>? select = null)
     {
+        var registry = new ItemRegistry(items ?? []);
         var check = Preflight.Check(preflight);
         if (!check.CanStart) return new BackupJobResult(check, null, []);
 
+        rules ??= RuleSet.BuiltIn();
         var options = new BackupRunOptions
         {
             BackupFolder = preflight.BackupFolder,
@@ -41,30 +41,43 @@ public static class BackupJob
             Source = source.Reader,
             Probe = preflight.Probe,
             ImportantFirst = check.ImportantFirst,
+            Excludes = new ExcludeRules(rules),
         };
         options = configure?.Invoke(options) ?? options;
+        var context = new BackupContext(source.OldPc, source, options.BackupFolder, rules, options.Time);
+
+        var outcomes = new Dictionary<string, ItemOutcome>(StringComparer.Ordinal);
+        var selections = new Dictionary<string, IReadOnlyList<PlanEntry>>(StringComparer.Ordinal);
+        using (source.Confine())
+            foreach (var item in registry.Items)
+            {
+                ct.ThrowIfCancellationRequested();
+                try
+                {
+                    var found = item.Inventory(context, ct);
+                    selections[item.Id] = select?.Invoke(item, found) ?? found.Where(e => e.Selected).ToList();
+                }
+                catch (Exception e) when (IsItemFailure(e)) { outcomes[item.Id] = new ItemOutcome(item.Id, false, e.Message); }
+            }
 
         var started = options.Time.GetUtcNow();
         BackupRunResult run;
         using (source.Confine()) run = new BackupRun(options).Run(ct);
 
-        var outcomes = new List<ItemOutcome>();
         using var store = BackupStore.Open(BackupLayout.Db(options.BackupFolder), options.Time);
         if (run is { Pause: null, Cancelled: false })
         {
             using var confine = source.Confine();
-            foreach (var item in items ?? [])
+            foreach (var item in registry.Items)
             {
                 ct.ThrowIfCancellationRequested();
+                if (outcomes.ContainsKey(item.Id)) continue;          // its inventory failed
                 try
                 {
-                    item.Backup(new BackupItemContext(store, options.BackupFolder, source), ct);
-                    outcomes.Add(new ItemOutcome(item.Id, true, null));
+                    var result = item.Backup(context, store, selections[item.Id], ct);
+                    outcomes[item.Id] = new ItemOutcome(item.Id, true, null) { Notes = result.Notes };
                 }
-                catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException)
-                {
-                    outcomes.Add(new ItemOutcome(item.Id, false, e.Message));
-                }
+                catch (Exception e) when (IsItemFailure(e)) { outcomes[item.Id] = new ItemOutcome(item.Id, false, e.Message); }
             }
         }
         store.SetMeta("pcporter_version", Core.AppInfo.Version);
@@ -72,6 +85,9 @@ public static class BackupJob
         store.SetMeta("last_run_started_utc", started.UtcDateTime.ToString("O"));
         store.SetMeta("last_run_finished_utc", options.Time.GetUtcNow().UtcDateTime.ToString("O"));
         store.SetMeta("last_run_state", run.Cancelled ? "cancelled" : run.Pause is not null ? "paused" : "done");
-        return new BackupJobResult(check, run, outcomes);
+        return new BackupJobResult(check, run, registry.Items.Where(i => outcomes.ContainsKey(i.Id)).Select(i => outcomes[i.Id]).ToList());
     }
+
+    static bool IsItemFailure(Exception e) =>
+        e is IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException or System.Text.Json.JsonException;
 }

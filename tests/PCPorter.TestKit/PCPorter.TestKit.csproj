@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\PCPorter.Collectors\PCPorter.Collectors.csproj" />
+    <ProjectReference Include="..\..\src\PCPorter.Migration\PCPorter.Migration.csproj" />
   </ItemGroup>
 
   <ItemGroup>

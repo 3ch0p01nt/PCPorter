@@ -47,6 +47,7 @@ public sealed class BackupStore : IDisposable
     readonly Lock _gate = new();
     readonly ITimer? _timer;
     SqliteTransaction? _batch;
+    FileStream? _writeLock;
     int _pending;
     Exception? _batchFailure;      // a timer commit that failed; thrown to the next caller
     bool _disposed;
@@ -67,6 +68,7 @@ public sealed class BackupStore : IDisposable
 
     internal static BackupStore Open(string path, TimeProvider? time, string[] upgrades)
     {
+        var writeLock = Lock(path);
         // No pooling: closing must release the file so the drive can be ejected or the folder moved.
         var conn = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString());
         try
@@ -90,10 +92,26 @@ public sealed class BackupStore : IDisposable
                 Exec(conn, tx, $"PRAGMA user_version = {v + 1};");
                 tx.Commit();
             }
-            return new BackupStore(conn, v, readOnly: false, time);
+            return new BackupStore(conn, v, readOnly: false, time) { _writeLock = writeLock };
         }
-        catch { conn.Dispose(); throw; }
+        catch { conn.Dispose(); writeLock.Dispose(); throw; }
     }
+
+    /// <summary>
+    /// backup.db.lock, held open without sharing while this store can write: a second run on the same backup is refused at
+    /// once (instead of two writers, or a 30 s busy wait in Dispose). Deleted when closed; a file left by a crash is reused.
+    /// </summary>
+    static FileStream Lock(string dbPath)
+    {
+        var lockPath = dbPath + LockSuffix;
+        try { return new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose); }
+        catch (IOException e) when ((e.HResult & 0xFFFF) is 32 or 33)       // sharing or lock violation
+        {
+            throw new BackupInUseException(dbPath, e);
+        }
+    }
+
+    public const string LockSuffix = ".lock";
 
     /// <summary>
     /// Opens a backup.db that is not ours (from another PC or any drive): read-only, immutable (no journal or WAL is
@@ -256,6 +274,7 @@ public sealed class BackupStore : IDisposable
             {
                 _batch?.Dispose();
                 _conn.Dispose();
+                _writeLock?.Dispose();
             }
         }
     }

@@ -28,6 +28,24 @@ public sealed class BackupStoreTests : IDisposable
     }
 
     [Fact]
+    public void A_second_writer_on_the_same_backup_is_refused_at_once_and_readers_still_open_it()
+    {
+        using (var store = BackupStore.Open(DbPath))
+        {
+            store.SetMeta("k", "v");
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var e = Assert.Throws<BackupInUseException>(() => BackupStore.Open(DbPath));
+            Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), $"took {watch.Elapsed}");
+            Assert.Contains("another PCPorter run", e.Message);
+            Assert.True(System.IO.File.Exists(DbPath + BackupStore.LockSuffix));
+        }
+        Assert.False(System.IO.File.Exists(DbPath + BackupStore.LockSuffix));         // released and removed with the store
+        using (var again = BackupStore.Open(DbPath)) Assert.Equal("v", again.GetMeta("k"));
+        System.IO.File.WriteAllText(DbPath + BackupStore.LockSuffix, "left by a crash");
+        using (var afterCrash = BackupStore.Open(DbPath)) Assert.Equal("v", afterCrash.GetMeta("k"));
+    }
+
+    [Fact]
     public void A_new_file_has_schema_1_every_table_and_wal()
     {
         using var store = BackupStore.Open(DbPath);

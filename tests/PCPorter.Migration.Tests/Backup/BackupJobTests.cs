@@ -1,5 +1,6 @@
 using PCPorter.Core.Case;
 using PCPorter.Migration.Backup;
+using PCPorter.Migration.Items;
 using PCPorter.TestKit;
 
 namespace PCPorter.Migration.Tests.Backup;
@@ -30,18 +31,24 @@ public sealed class BackupJobTests : IDisposable
     sealed class PayloadItem : IBackupItem
     {
         public string Id => "dummy";
+        public ItemCategory Category => ItemCategory.Checklist;
         public int Files;
-        public void Backup(BackupItemContext context, CancellationToken ct)
+        public IReadOnlyList<PlanEntry> Inventory(BackupContext context, CancellationToken ct) => [];
+        public ItemResult Backup(BackupContext context, BackupStore store, IReadOnlyList<PlanEntry> selected, CancellationToken ct)
         {
-            Files = context.Store.Entries(MigrationIds.Files, EntryStatus.Copied).Count;       // runs after the copy
-            context.Store.SavePayload(Id, "summary", $$"""{"users":{{context.Source.Roots.Count}}}""");
+            Files = store.Entries(MigrationIds.Files, EntryStatus.Copied).Count;       // runs after the copy
+            store.SavePayload(Id, "summary", $$"""{"users":{{context.Source.Roots.Count}}}""");
+            return ItemResult.Ok;
         }
     }
 
-    sealed class BrokenItem : IBackupItem
+    sealed class BrokenItem(bool inInventory) : IBackupItem
     {
-        public string Id => "broken";
-        public void Backup(BackupItemContext context, CancellationToken ct) => throw new InvalidDataException("bad data");
+        public string Id => inInventory ? "broken-inventory" : "broken";
+        public ItemCategory Category => ItemCategory.Checklist;
+        public IReadOnlyList<PlanEntry> Inventory(BackupContext context, CancellationToken ct) => inInventory ? throw new IOException("unreadable") : [];
+        public ItemResult Backup(BackupContext context, BackupStore store, IReadOnlyList<PlanEntry> selected, CancellationToken ct) =>
+            inInventory ? throw new InvalidOperationException("must not run") : throw new InvalidDataException("bad data");
     }
 
     [Fact]
@@ -82,9 +89,18 @@ public sealed class BackupJobTests : IDisposable
     {
         var good = new PayloadItem();
         using var source = BackupSource.OldDrive(_drive.Root, BackupSelection.Default, runningWindowsDrive: @"Z:\");
-        var result = BackupJob.Run(source, Input(), [new BrokenItem(), good], o => o with { Verify = VerifyMode.Quick });
+        var result = BackupJob.Run(source, Input(), [new BrokenItem(false), new BrokenItem(true), good], o => o with { Verify = VerifyMode.Quick });
         Assert.False(result.Complete);
-        Assert.Equal([("broken", false), ("dummy", true)], result.Items.Select(i => (i.Id, i.Ok)));
-        Assert.Equal("bad data", result.Items[0].Error);
+        Assert.Equal([("broken", false), ("broken-inventory", false), ("dummy", true)], result.Items.Select(i => (i.Id, i.Ok)));
+        Assert.Equal(["bad data", "unreadable"], result.Items.Take(2).Select(i => i.Error));
+    }
+
+    [Fact]
+    public void A_second_job_on_a_backup_that_is_being_written_is_refused()
+    {
+        Directory.CreateDirectory(Backup);
+        using var other = BackupStore.Open(BackupLayout.Db(Backup));
+        using var source = BackupSource.OldDrive(_drive.Root, BackupSelection.Default, runningWindowsDrive: @"Z:\");
+        Assert.Throws<BackupInUseException>(() => BackupJob.Run(source, Input(), [], o => o with { Verify = VerifyMode.Quick }));
     }
 }

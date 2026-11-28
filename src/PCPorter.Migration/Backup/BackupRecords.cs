@@ -37,5 +37,9 @@ public sealed record BackupUser(string OldSid, string Name, string? ProfilePath,
 /// <summary>A file listed, not copied (design 2026-11-27 section 4). Reason: extension | mz-header | macro | disk-image | shortcut | defender.</summary>
 public sealed record QuarantineRow(string SourcePath, long Size, string Sha256, string Reason, string SignatureStatus, string? Signer, bool OptedIn);
 
+/// <summary>Another run (another PCPorter window, the CLI) has this backup open for writing.</summary>
+public sealed class BackupInUseException(string path, Exception inner)
+    : IOException($"This backup is being written by another PCPorter run ({path}). Finish or close that run first.", inner);
+
 public sealed class BackupTooNewException(int version)
     : Exception($"This backup was made by a newer PCPorter (backup format {version}). Update PCPorter to open it.");

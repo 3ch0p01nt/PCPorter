@@ -1,0 +1,181 @@
+using PCPorter.Migration.Target;
+
+namespace PCPorter.TestKit;
+
+/// <summary>
+/// An in-memory new PC (design 2026-11-27 section 2.1): files, folders and three registry roots. Every call through
+/// <see cref="ITargetSystem"/> is recorded in <see cref="Operations"/> and checked with <see cref="TargetRules"/> like the
+/// real target. <see cref="Snapshot"/> copies the whole state, so a test can prove "plan-only writes nothing" (hard rule 9:
+/// <see cref="Writes"/> is empty) and "undo returns the PC byte for byte" (hard rule 12: snapshots equal).
+/// The Plant methods set up a starting state without being recorded.
+/// </summary>
+public sealed class FakeTargetSystem(string userSid = "S-1-5-21-9999-8888-7777-1001", bool callerIsUser = true) : ITargetSystem
+{
+    static readonly StringComparer Ci = StringComparer.OrdinalIgnoreCase;
+
+    readonly Dictionary<string, byte[]> _files = new(Ci);
+    readonly HashSet<string> _folders = new(Ci);
+    readonly Dictionary<(RegistryRoot Root, string Key), Dictionary<string, TargetValue>> _keys = new(new KeyComparer());
+    readonly List<TargetOperation> _operations = [];
+
+    public string UserSid { get; } = userSid;
+    public bool CallerIsUser { get; } = callerIsUser;
+
+    public IReadOnlyList<TargetOperation> Operations => _operations;
+    public IReadOnlyList<TargetOperation> Writes => _operations.Where(o => o.Writes).ToList();
+    public List<CallerOperation> CallerOperations { get; } = [];
+
+    // ---- setup (not recorded) ----
+
+    public FakeTargetSystem PlantFile(string path, byte[] content)
+    {
+        TargetRules.CheckFile(path);
+        _files[path] = [.. content];
+        AddFolders(path);
+        return this;
+    }
+
+    public FakeTargetSystem PlantValue(RegistryRoot root, string key, string name, TargetValue value)
+    {
+        TargetRules.CheckKey(root, key, write: false);
+        Key(root, key)[name] = value with { Data = [.. value.Data] };
+        return this;
+    }
+
+    // ---- ITargetSystem ----
+
+    public TargetValue? GetValue(RegistryRoot root, string key, string name)
+    {
+        Record(TargetOpKind.Registry, "get-value", $@"{root}\{key}\{name}", false, () => { TargetRules.CheckKey(root, key, false); TargetRules.CheckValueName(name); });
+        return _keys.TryGetValue((root, key), out var values) && values.TryGetValue(name, out var v) ? v with { Data = [.. v.Data] } : null;
+    }
+
+    public bool KeyExists(RegistryRoot root, string key)
+    {
+        Record(TargetOpKind.Registry, "key-exists", $@"{root}\{key}", false, () => TargetRules.CheckKey(root, key, false));
+        return _keys.Keys.Any(k => k.Root == root && Under(k.Key, key));
+    }
+
+    public void SetValue(RegistryRoot root, string key, string name, TargetValue value)
+    {
+        Record(TargetOpKind.Registry, "set-value", $@"{root}\{key}\{name}", true, () => { TargetRules.CheckKey(root, key, true); TargetRules.CheckValueName(name); });
+        Key(root, key)[name] = value with { Data = [.. value.Data] };
+    }
+
+    public void DeleteValue(RegistryRoot root, string key, string name)
+    {
+        Record(TargetOpKind.Registry, "delete-value", $@"{root}\{key}\{name}", true, () => { TargetRules.CheckKey(root, key, true); TargetRules.CheckValueName(name); });
+        if (_keys.TryGetValue((root, key), out var values)) values.Remove(name);
+    }
+
+    public void DeleteKey(RegistryRoot root, string key)
+    {
+        Record(TargetOpKind.Registry, "delete-key", $@"{root}\{key}", true, () => TargetRules.CheckKey(root, key, true));
+        foreach (var k in _keys.Keys.Where(k => k.Root == root && Under(k.Key, key)).ToList()) _keys.Remove(k);
+    }
+
+    public bool FileExists(string path)
+    {
+        Record(TargetOpKind.File, "exists", path, false, () => TargetRules.CheckFile(path));
+        return _files.ContainsKey(path);
+    }
+
+    public Stream OpenRead(string path)
+    {
+        Record(TargetOpKind.File, "read", path, false, () => TargetRules.CheckFile(path));
+        return _files.TryGetValue(path, out var b) ? new MemoryStream(b, writable: false) : throw new FileNotFoundException($"{path} was not found.", path);
+    }
+
+    public void WriteFile(string path, Stream content)
+    {
+        Record(TargetOpKind.File, "write", path, true, () => TargetRules.CheckFile(path));
+        using var ms = new MemoryStream();
+        content.CopyTo(ms);
+        _files[path] = ms.ToArray();
+        AddFolders(path);
+    }
+
+    public void DeleteFile(string path)
+    {
+        Record(TargetOpKind.File, "delete", path, true, () => TargetRules.CheckFile(path));
+        _files.Remove(path);
+    }
+
+    public bool FolderExists(string path)
+    {
+        Record(TargetOpKind.File, "folder-exists", path, false, () => TargetRules.CheckFile(path));
+        return _folders.Contains(path);
+    }
+
+    public bool DeleteEmptyFolder(string path)
+    {
+        Record(TargetOpKind.File, "delete-folder", path, true, () => TargetRules.CheckFile(path));
+        var prefix = path.TrimEnd('\\') + "\\";
+        if (_files.Keys.Concat(_folders).Any(p => p.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))) return false;
+        _folders.Remove(path);
+        return true;
+    }
+
+    public void ActAsCaller(CallerOperation operation)
+    {
+        Record(TargetOpKind.ActsAsCaller, "call", operation.Name, true, () =>
+        {
+            if (!CallerIsUser) throw new InvalidOperationException($"{operation.Name} would change the account running PCPorter, not the signed-in user.");
+        });
+        CallerOperations.Add(operation);
+    }
+
+    // ---- state ----
+
+    /// <summary>A deep copy of everything on the fake PC; equal snapshots are byte-identical states.</summary>
+    public TargetSnapshot Snapshot() => new(
+        _files.OrderBy(f => f.Key, Ci).Select(f => (f.Key.ToLowerInvariant(), Convert.ToHexString(f.Value))).ToList(),
+        _folders.Select(f => f.ToLowerInvariant()).Order(StringComparer.Ordinal).ToList(),
+        _keys.OrderBy(k => k.Key.Root).ThenBy(k => k.Key.Key, Ci)
+            .SelectMany(k => k.Value.Count == 0
+                ? [($@"{k.Key.Root}\{k.Key.Key}".ToLowerInvariant(), "(key)")]
+                : k.Value.OrderBy(v => v.Key, Ci).Select(v => ($@"{k.Key.Root}\{k.Key.Key}\{v.Key}".ToLowerInvariant(), $"{v.Value.Type} {Convert.ToHexString(v.Value.Data)}")))
+            .ToList());
+
+    void Record(TargetOpKind kind, string verb, string target, bool writes, Action check)
+    {
+        _operations.Add(new TargetOperation(kind, verb, target, writes));
+        check();
+    }
+
+    Dictionary<string, TargetValue> Key(RegistryRoot root, string key)
+    {
+        if (!_keys.TryGetValue((root, key), out var values)) _keys[(root, key)] = values = new Dictionary<string, TargetValue>(Ci);
+        return values;
+    }
+
+    void AddFolders(string path)
+    {
+        for (var d = Path.GetDirectoryName(path); d is { Length: > 3 }; d = Path.GetDirectoryName(d)) _folders.Add(d);
+    }
+
+    static bool Under(string key, string prefix) => key.Equals(prefix, StringComparison.OrdinalIgnoreCase) || key.StartsWith(prefix + "\\", StringComparison.OrdinalIgnoreCase);
+
+    sealed class KeyComparer : IEqualityComparer<(RegistryRoot Root, string Key)>
+    {
+        public bool Equals((RegistryRoot Root, string Key) a, (RegistryRoot Root, string Key) b) => a.Root == b.Root && Ci.Equals(a.Key, b.Key);
+        public int GetHashCode((RegistryRoot Root, string Key) k) => HashCode.Combine(k.Root, Ci.GetHashCode(k.Key));
+    }
+}
+
+/// <summary>The fake PC's whole state as sorted text lines; compare with <see cref="Diff"/>.</summary>
+public sealed record TargetSnapshot(IReadOnlyList<(string Path, string Hex)> Files, IReadOnlyList<string> Folders, IReadOnlyList<(string Value, string Data)> Registry)
+{
+    public IReadOnlyList<string> Lines =>
+        [.. Files.Select(f => $"file {f.Path} {f.Hex}"), .. Folders.Select(f => $"folder {f}"), .. Registry.Select(r => $"reg {r.Value} = {r.Data}")];
+
+    /// <summary>Lines only in this snapshot ("-") or only in <paramref name="other"/> ("+").</summary>
+    public IReadOnlyList<string> Diff(TargetSnapshot other)
+    {
+        var mine = Lines.ToHashSet(StringComparer.Ordinal);
+        var theirs = other.Lines.ToHashSet(StringComparer.Ordinal);
+        return [.. mine.Where(l => !theirs.Contains(l)).Select(l => "- " + l), .. theirs.Where(l => !mine.Contains(l)).Select(l => "+ " + l)];
+    }
+
+    public bool Same(TargetSnapshot other) => Diff(other).Count == 0;
+}

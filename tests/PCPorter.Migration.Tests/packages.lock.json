@@ -246,6 +246,7 @@
         "dependencies": {
           "Microsoft.Database.ManagedEsent": "[3.2.0, )",
           "PCPorter.Collectors": "[0.1.0, )",
+          "PCPorter.Migration": "[0.1.0, )",
           "xunit": "[2.9.3, )"
         }
       }

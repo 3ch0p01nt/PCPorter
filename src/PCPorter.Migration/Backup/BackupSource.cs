@@ -20,16 +20,19 @@ public sealed class BackupSource : IDisposable
     readonly List<IDisposable> _owned;
     readonly string? _confineRoot;
 
-    BackupSource(SourceKind kind, IReadOnlyList<BackupRoot> roots, IReadOnlyList<string> notes, List<IDisposable> owned, string? confineRoot)
+    BackupSource(SourceKind kind, IReadOnlyList<BackupRoot> roots, IReadOnlyList<string> notes, List<IDisposable> owned, string? confineRoot, ISystemSource? system)
     {
         Kind = kind;
         Roots = roots;
         Notes = notes;
         _owned = owned;
         _confineRoot = confineRoot;
+        OldPc = system;
     }
 
     public SourceKind Kind { get; }
+    /// <summary>The old PC as the items read it (registry hives, users): the old drive's Windows, or the live PC's scan source when given.</summary>
+    public ISystemSource? OldPc { get; }
     public IReadOnlyList<BackupRoot> Roots { get; }
     /// <summary>Plain-language notes for the preview and report (no snapshot on a drive, a folder on another drive...).</summary>
     public IReadOnlyList<string> Notes { get; }
@@ -54,7 +57,8 @@ public sealed class BackupSource : IDisposable
     /// keeps locked becomes a failed row (Retry later). A snapshot that cannot be made (not elevated) falls back to live
     /// reading with a note.
     /// </summary>
-    public static BackupSource Live(IEnumerable<SelectedFolder> selection, IVolumeProbe volumes, ISnapshotProvider snapshots)
+    /// <param name="system">The running PC as the items read it (a <c>LiveSource</c>); not owned.</param>
+    public static BackupSource Live(IEnumerable<SelectedFolder> selection, IVolumeProbe volumes, ISnapshotProvider snapshots, ISystemSource? system = null)
     {
         var notes = new List<string>();
         var owned = new List<IDisposable>();
@@ -89,7 +93,7 @@ public sealed class BackupSource : IDisposable
             if (!Directory.Exists(Core.IO.LongPath.ForWin32(readPath))) { notes.Add($"{f.OriginalPath} was not found."); continue; }
             roots.Add(new BackupRoot(readPath, f.RelPrefix, f.Kind, f.RulePrefix, f.SystemDrive));
         }
-        return new BackupSource(SourceKind.Live, roots, notes, owned, confineRoot: null);
+        return new BackupSource(SourceKind.Live, roots, notes, owned, confineRoot: null, system);
     }
 
     /// <summary>
@@ -115,7 +119,7 @@ public sealed class BackupSource : IDisposable
             }
         }
         owned.Add(source);
-        return new BackupSource(kind, roots, notes, owned, source.ReadRoot);
+        return new BackupSource(kind, roots, notes, owned, source.ReadRoot, source);
     }
 
     /// <summary>
