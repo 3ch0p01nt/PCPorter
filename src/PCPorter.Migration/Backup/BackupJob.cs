@@ -44,7 +44,7 @@ public static class BackupJob
             Excludes = new ExcludeRules(rules),
         };
         options = configure?.Invoke(options) ?? options;
-        var context = new BackupContext(source.OldPc, source, options.BackupFolder, rules, options.Time);
+        var context = new BackupContext(source.OldPc, source, options.BackupFolder, rules, options.Excludes, options.Time);
 
         var outcomes = new Dictionary<string, ItemOutcome>(StringComparer.Ordinal);
         var selections = new Dictionary<string, IReadOnlyList<PlanEntry>>(StringComparer.Ordinal);

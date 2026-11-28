@@ -1,0 +1,114 @@
+{
+  "roots": [
+    {
+      "path": "C:\\Users\\bob",
+      "stored": "files\\users\\bob",
+      "kind": "profile",
+      "files": 21,
+      "bytes": 4296016453,
+      "secrets": 4,
+      "skipped": 3,
+      "quarantined": 8,
+      "failed": 0
+    },
+    {
+      "path": "C:\\Users\\Public",
+      "stored": "files\\users\\Public",
+      "kind": "profile",
+      "files": 0,
+      "bytes": 0,
+      "secrets": 0,
+      "skipped": 0,
+      "quarantined": 2,
+      "failed": 0
+    },
+    {
+      "path": "C:\\Projects",
+      "stored": "files\\drives\\C\\Projects",
+      "kind": "drive",
+      "files": 1,
+      "bytes": 9,
+      "secrets": 0,
+      "skipped": 0,
+      "quarantined": 1,
+      "failed": 0
+    },
+    {
+      "path": "C:\\Tools",
+      "stored": "files\\drives\\C\\Tools",
+      "kind": "drive",
+      "files": 0,
+      "bytes": 0,
+      "secrets": 0,
+      "skipped": 0,
+      "quarantined": 1,
+      "failed": 0
+    }
+  ],
+  "finds": [
+    {
+      "kind": "virtual-disk",
+      "label": "Virtual disk",
+      "path": "C:\\Projects\\Old.vhdx",
+      "size": 4,
+      "large": false,
+      "status": "skipped",
+      "note": "Quarantine: A disk image, which can hold programs that would run when it is opened."
+    },
+    {
+      "kind": "crypto-wallet",
+      "label": "A keystore (wallet or signing keys)",
+      "path": "C:\\Users\\bob\\Documents\\Keys\\release.keystore",
+      "size": 13,
+      "large": false,
+      "storedAt": "secrets\\users\\bob\\Documents\\Keys\\release.keystore",
+      "status": "copied"
+    },
+    {
+      "kind": "money-data",
+      "label": "Quicken data",
+      "path": "C:\\Users\\bob\\Documents\\Money\\household.qdf",
+      "size": 7,
+      "large": false,
+      "storedAt": "files\\users\\bob\\Documents\\Money\\household.qdf",
+      "status": "copied"
+    },
+    {
+      "kind": "one-note",
+      "label": "OneNote notebook section",
+      "path": "C:\\Users\\bob\\Documents\\OneNote Notebooks\\Home\\Recipes.one",
+      "size": 7,
+      "large": false,
+      "storedAt": "files\\users\\bob\\Documents\\OneNote Notebooks\\Home\\Recipes.one",
+      "status": "copied"
+    },
+    {
+      "kind": "outlook-data",
+      "label": "Outlook data file",
+      "path": "C:\\Users\\bob\\Documents\\Outlook Files\\bob.pst",
+      "size": 8,
+      "large": false,
+      "storedAt": "files\\users\\bob\\Documents\\Outlook Files\\bob.pst",
+      "status": "copied"
+    },
+    {
+      "kind": "password-vault",
+      "label": "A KeePass password database",
+      "path": "C:\\Users\\bob\\Documents\\Passwords.kdbx",
+      "size": 7,
+      "large": false,
+      "storedAt": "secrets\\users\\bob\\Documents\\Passwords.kdbx",
+      "status": "copied"
+    },
+    {
+      "kind": "money-data",
+      "label": "TurboTax return",
+      "path": "C:\\Users\\bob\\Documents\\Taxes\\return.tax2025",
+      "size": 8,
+      "large": false,
+      "storedAt": "files\\users\\bob\\Documents\\Taxes\\return.tax2025",
+      "status": "copied"
+    }
+  ],
+  "sourceNotes": []
+}

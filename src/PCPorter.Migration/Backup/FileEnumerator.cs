@@ -10,7 +10,17 @@ public enum RootKind { Profile, Drive }
 /// <param name="Kind">Which exclude rules apply: a user profile's, or a drive's (paths relative to the drive root).</param>
 /// <param name="RulePrefix">For a folder below a drive's root (C:\Projects): its path from the root ("Projects"), so drive rules see the whole path.</param>
 /// <param name="SystemDrive">The old PC's Windows drive (its Users and Windows.old folders are not taken as data).</param>
-public sealed record BackupRoot(string ReadPath, string RelPrefix, RootKind Kind, string RulePrefix = "", bool SystemDrive = false);
+/// <param name="OriginalPath">The folder as the old PC knows it (C:\Users\bob), for reports and the restore; null: same as <paramref name="ReadPath"/>.</param>
+public sealed record BackupRoot(string ReadPath, string RelPrefix, RootKind Kind, string RulePrefix = "", bool SystemDrive = false, string? OriginalPath = null)
+{
+    /// <summary>Where a row of this root was on the old PC; null when the row is not under this root.</summary>
+    public string? OriginalOf(string relPath)
+    {
+        var prefix = RelPrefix.Trim('\\');
+        if (!relPath.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) || (relPath.Length > prefix.Length && relPath[prefix.Length] != '\\')) return null;
+        return (OriginalPath ?? ReadPath).TrimEnd('\\') + relPath[prefix.Length..];
+    }
+}
 
 /// <summary>
 /// Walks the old PC's folders into plan rows (plan 2026-11-28 section 5.1): the smart excludes decide every folder and

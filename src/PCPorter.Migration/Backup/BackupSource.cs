@@ -91,7 +91,7 @@ public sealed class BackupSource : IDisposable
             }
             var readPath = map(f.OriginalPath);
             if (!Directory.Exists(Core.IO.LongPath.ForWin32(readPath))) { notes.Add($"{f.OriginalPath} was not found."); continue; }
-            roots.Add(new BackupRoot(readPath, f.RelPrefix, f.Kind, f.RulePrefix, f.SystemDrive));
+            roots.Add(new BackupRoot(readPath, f.RelPrefix, f.Kind, f.RulePrefix, f.SystemDrive, f.OriginalPath));
         }
         return new BackupSource(SourceKind.Live, roots, notes, owned, confineRoot: null, system);
     }
@@ -115,7 +115,7 @@ public sealed class BackupSource : IDisposable
             {
                 if (source.MapPath(f.OriginalPath) is not { } read) { notes.Add($"{f.OriginalPath} was on another drive of the old PC; plug that drive in to back it up."); continue; }
                 if (!SourcePresence.IsFolder(read)) { notes.Add($"{f.OriginalPath} was not found on the old drive."); continue; }
-                roots.Add(new BackupRoot(read.TrimEnd('\\'), f.RelPrefix, f.Kind, f.RulePrefix, f.SystemDrive));
+                roots.Add(new BackupRoot(read.TrimEnd('\\'), f.RelPrefix, f.Kind, f.RulePrefix, f.SystemDrive, f.OriginalPath));
             }
         }
         owned.Add(source);

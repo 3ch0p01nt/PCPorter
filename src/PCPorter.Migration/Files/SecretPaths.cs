@@ -40,6 +40,7 @@ public static class SecretPaths
         [".pfx"] = new(SecretKind.Certificate, "a certificate with its private key"),
         [".p12"] = new(SecretKind.Certificate, "a certificate with its private key"),
         [".ppk"] = new(SecretKind.SshKey, "a PuTTY private key"),
+        [".keystore"] = new(SecretKind.CryptoWallet, "a keystore (wallet or signing keys)"),
     }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
 
     static readonly FrozenSet<string> SshKeyNames = FrozenSet.ToFrozenSet(

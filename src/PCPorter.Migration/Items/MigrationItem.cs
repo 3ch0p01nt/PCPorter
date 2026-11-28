@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using PCPorter.Collectors.Sources;
 using PCPorter.Migration.Backup;
+using PCPorter.Migration.Files;
 using PCPorter.Migration.Rules;
 using PCPorter.Migration.Target;
 
@@ -11,7 +12,8 @@ public enum ItemCategory { Files, Apps, Settings, Checklist }
 /// <summary>What an item may use on the backup side.</summary>
 /// <param name="OldPc">The old PC (its registry hives, users, mapped paths); null when the caller has none (a live run without a scan source).</param>
 /// <param name="Rules">The app rules in force (built-in, the owner's, game saves): the same set the excludes use.</param>
-public sealed record BackupContext(ISystemSource? OldPc, BackupSource Source, string BackupFolder, RuleSet Rules, TimeProvider Time)
+/// <param name="Excludes">The excludes of this run (what the file copy takes, skips or sends to secrets\).</param>
+public sealed record BackupContext(ISystemSource? OldPc, BackupSource Source, string BackupFolder, RuleSet Rules, ExcludeRules Excludes, TimeProvider Time)
 {
     /// <exception cref="InvalidOperationException">No old-PC view was given.</exception>
     public ISystemSource RequireOldPc() => OldPc ?? throw new InvalidOperationException("This item needs the old PC's registry, which this run does not have.");
