@@ -120,9 +120,12 @@ public sealed class Copier(ISourceReader source, IFileWriter writer, int bufferS
         return r;
     }
 
+    /// <summary>False when <see cref="Copy"/> settles the entry without opening its source (a cloud placeholder).</summary>
+    public static bool Opens(BackupEntry entry) => (entry.Attrs & FileIdentity.RecallAttributes) == 0;
+
     public CopyResult Copy(BackupEntry entry, string finalPath, CancellationToken ct)
     {
-        if ((entry.Attrs & FileIdentity.RecallAttributes) != 0) return new(CopyOutcome.Skipped, CopyFailure.None, null, 0, CloudOnly, 0);
+        if (!Opens(entry)) return new(CopyOutcome.Skipped, CopyFailure.None, null, 0, CloudOnly, 0);
         var partial = finalPath + PartialSuffix;
         var buffer = ArrayPool<byte>.Shared.Rent(bufferSize);
         try
