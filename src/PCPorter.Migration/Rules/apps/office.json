@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "id": "office",
+  "name": "Microsoft Office (custom dictionary and templates)",
+  "processes": ["WINWORD.EXE", "EXCEL.EXE", "POWERPNT.EXE", "OUTLOOK.EXE"],
+  "restoreAfterInstall": true,
+  "files": [
+    "%AppData%\\Microsoft\\UProof",
+    "%AppData%\\Microsoft\\Proof\\*.dic",
+    "%AppData%\\Microsoft\\Templates",
+    "%UserProfile%\\Documents\\Custom Office Templates"
+  ]
+}

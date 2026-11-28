@@ -1,0 +1,12 @@
+{
+  "format": 1,
+  "id": "thunderbird",
+  "name": "Thunderbird (profile with mail, accounts and address books)",
+  "processes": ["thunderbird.exe"],
+  "restoreAfterInstall": true,
+  "files": ["%AppData%\\Thunderbird"],
+  "skip": [
+    { "path": "%AppData%\\Thunderbird\\Crash Reports", "reason": "Thunderbird's crash reports." },
+    { "path": "%AppData%\\Thunderbird\\Profiles\\*\\minidumps", "reason": "Thunderbird's crash dumps." }
+  ]
+}

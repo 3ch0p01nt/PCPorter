@@ -1,0 +1,6 @@
+{
+  "format": 1,
+  "id": "git",
+  "name": "Git (your name, email and settings)",
+  "files": ["%UserProfile%\\.gitconfig", "%UserProfile%\\.config\\git"]
+}

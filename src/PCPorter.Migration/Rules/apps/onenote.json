@@ -1,0 +1,11 @@
+{
+  "format": 1,
+  "id": "onenote",
+  "name": "OneNote (notebooks kept on this PC)",
+  "processes": ["ONENOTE.EXE"],
+  "restoreAfterInstall": true,
+  "files": [
+    "%UserProfile%\\Documents\\OneNote Notebooks",
+    "%LocalAppData%\\Microsoft\\OneNote\\16.0\\Backup"
+  ]
+}

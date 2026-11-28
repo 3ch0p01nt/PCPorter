@@ -23,7 +23,7 @@ public sealed record BackupJobResult(PreflightResult Preflight, BackupRunResult?
 /// </summary>
 public static class BackupJob
 {
-    /// <param name="rules">The app rules in force; the excludes and the items use the same set. Default: the built-in rules.</param>
+    /// <param name="rules">The app rules in force; the excludes and the items use the same set. Default: the built-in rules and game saves.</param>
     /// <param name="select">The owner's choice per item from its inventory (the wizard's selection tree); default: what is ticked by default.</param>
     public static BackupJobResult Run(BackupSource source, PreflightInput preflight, IReadOnlyList<IBackupItem>? items = null,
         Func<BackupRunOptions, BackupRunOptions>? configure = null, CancellationToken ct = default, RuleSet? rules = null,
@@ -33,7 +33,7 @@ public static class BackupJob
         var check = Preflight.Check(preflight);
         if (!check.CanStart) return new BackupJobResult(check, null, []);
 
-        rules ??= RuleSet.BuiltIn();
+        rules ??= RuleSet.Default();
         var options = new BackupRunOptions
         {
             BackupFolder = preflight.BackupFolder,

@@ -1,0 +1,8 @@
+{
+  "format": 1,
+  "id": "vlc",
+  "name": "VLC media player (settings and playlists)",
+  "processes": ["vlc.exe"],
+  "restoreAfterInstall": true,
+  "files": ["%AppData%\\vlc\\vlcrc", "%AppData%\\vlc\\vlc-qt-interface.ini", "%AppData%\\vlc\\ml.xspf", "%AppData%\\vlc\\*.xspf"]
+}

@@ -214,6 +214,9 @@ public sealed class RuleSet(IReadOnlyList<AppRule> rules, IReadOnlyList<string> 
 
     public static readonly RuleSet Empty = new([], []);
 
+    /// <summary>What a move backup uses: the built-in app rules, then the bundled game save list (<see cref="GameRules"/>).</summary>
+    public static RuleSet Default() => Combine(BuiltIn(), GameRules.Bundled());
+
     /// <summary>The rules shipped inside PCPorter (rules\apps\*.json, embedded so they cannot be swapped on disk).</summary>
     public static RuleSet BuiltIn()
     {

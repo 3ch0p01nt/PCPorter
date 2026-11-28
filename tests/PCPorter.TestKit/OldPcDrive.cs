@@ -94,7 +94,10 @@ public sealed partial class OldPcDrive : IDisposable
             // Explorer's run counters (UserAssist, ROT13 names): the portable tool was last started in January 2024.
             .Key(@"Software\Microsoft\Windows\CurrentVersion\Explorer\UserAssist\{CEBFF5CD-ACE2-4F4F-9178-9926F41749EA}\Count", k => k
                 .Bin(Rot13(@"C:\Tools\PortaTool\porta.exe"), UserAssistV5(3, new DateTime(2024, 1, 15, 9, 30, 0, DateTimeKind.Utc)))
-                .Bin(Rot13("UEME_CTLSESSION"), new byte[1612])),
+                .Bin(Rot13("UEME_CTLSESSION"), new byte[1612]))
+            // A game's settings (Unity PlayerPrefs), for the per-app registry export.
+            .Key(@"Software\Team Cherry\Hollow Knight", k => k.Num("Screenmanager Resolution Width_h182942802", 1920).Str("Language", "EN"))
+            .Key(@"Software\Team Cherry\Hollow Knight\Saves", k => k.Bin("Slot1", 1, 2, 3)),
             Path.Combine(bob, "NTUSER.DAT"));
         Text(@"C:\Users\Public\a.bat", "@echo off");
         Exe(@"C:\ProgramData\Svc\svc.exe");

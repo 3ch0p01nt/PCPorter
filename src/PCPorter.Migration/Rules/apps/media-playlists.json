@@ -1,0 +1,6 @@
+{
+  "format": 1,
+  "id": "media-playlists",
+  "name": "Media Player playlists",
+  "files": ["%UserProfile%\\Music\\Playlists"]
+}

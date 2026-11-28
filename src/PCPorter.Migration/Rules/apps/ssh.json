@@ -1,0 +1,6 @@
+{
+  "format": 1,
+  "id": "ssh",
+  "name": "SSH keys and settings (kept in the secrets folder)",
+  "files": ["%UserProfile%\\.ssh"]
+}

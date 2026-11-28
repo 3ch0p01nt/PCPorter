@@ -68,7 +68,7 @@ public class ExcludeRulesTests
         @"skip app:firefox AppData\Roaming\Mozilla\Firefox\",
         @"skip app:vscode AppData\Roaming\Code\Cache\",
         @"skip appdata-local AppData\Local\Google\",
-        @"skip appdata-local AppData\Local\Microsoft\",
+        @"skip appdata-local AppData\Local\Microsoft\Windows\",      // AppData\Local\Microsoft is walked for the Outlook and OneNote rules
         @"skip appdata-local AppData\Local\Packages\Microsoft.MicrosoftStickyNotes_8wekyb3d8bbwe\Settings\",
         @"skip appdata-local AppData\Local\Packages\Microsoft.WindowsTerminal_8wekyb3d8bbwe\LocalState\state.json",
         @"skip appdata-local AppData\Local\Packages\Other.App_123\",

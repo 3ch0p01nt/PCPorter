@@ -1,0 +1,8 @@
+{
+  "format": 1,
+  "id": "powertoys",
+  "name": "PowerToys (settings backup)",
+  "processes": ["PowerToys.exe"],
+  "restoreAfterInstall": true,
+  "files": ["%UserProfile%\\Documents\\PowerToys\\Backup"]
+}

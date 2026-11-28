@@ -1,0 +1,16 @@
+{
+  "format": 1,
+  "id": "outlook",
+  "name": "Outlook (signatures and data files)",
+  "processes": ["OUTLOOK.EXE"],
+  "restoreAfterInstall": true,
+  "files": [
+    "%AppData%\\Microsoft\\Signatures",
+    "%UserProfile%\\Documents\\Outlook Files\\*.pst",
+    "%LocalAppData%\\Microsoft\\Outlook\\*.pst"
+  ],
+  "skip": [
+    { "path": "%LocalAppData%\\Microsoft\\Outlook\\*.ost", "reason": "Outlook's offline copy of a mailbox; it downloads again after you sign in." },
+    { "path": "%UserProfile%\\Documents\\Outlook Files\\*.ost", "reason": "Outlook's offline copy of a mailbox; it downloads again after you sign in." }
+  ]
+}
