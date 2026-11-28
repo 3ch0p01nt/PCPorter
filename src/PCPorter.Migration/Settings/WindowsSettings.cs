@@ -9,13 +9,17 @@ public sealed record RegPick(Hive Hive, string Path, string[]? Names = null, int
 
 /// <summary>
 /// A settings group made of registry values (per user from NTUSER.DAT, machine-wide from SOFTWARE/SYSTEM) plus what
-/// <paramref name="extra"/> adds per user (files, facts). Read-only.
+/// <paramref name="machineExtra"/> adds for the PC and <paramref name="extra"/> per user (files, facts). Read-only.
 /// </summary>
-public sealed class RegistryGroup(string id, string label, IReadOnlyList<RegPick> picks, RegistryGroup.Extra? extra = null) : ISettingsGroup
+public sealed class RegistryGroup(string id, string label, IReadOnlyList<RegPick> picks, RegistryGroup.Extra? extra = null,
+    RegistryGroup.MachineExtra? machineExtra = null) : ISettingsGroup
 {
-    /// <summary>Adds files and facts for one user, given the values already read for them.</summary>
+    /// <summary>Adds files and facts for one user, given the values already read for them and the PC's facts.</summary>
     public delegate void Extra(SettingsContext context, UserProfile user, IReadOnlyList<SettingValue> values, List<SettingFile> files,
-        SortedDictionary<string, string> facts, IList<string> notes);
+        SortedDictionary<string, string> facts, IReadOnlyDictionary<string, string> machineFacts, IList<string> notes);
+
+    /// <summary>Adds facts about the PC (the display resolution).</summary>
+    public delegate void MachineExtra(SettingsContext context, SortedDictionary<string, string> facts, IList<string> notes);
 
     public string Id => id;
     public string Label => label;
@@ -26,6 +30,8 @@ public sealed class RegistryGroup(string id, string label, IReadOnlyList<RegPick
     public SettingsPayload ReadPayload(SettingsContext context, IList<string> notes, CancellationToken ct)
     {
         var own = new List<string>();
+        var machineFacts = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        machineExtra?.Invoke(context, machineFacts, own);
         var users = new List<SettingsUser>();
         foreach (var user in context.Users)
         {
@@ -36,7 +42,7 @@ public sealed class RegistryGroup(string id, string label, IReadOnlyList<RegPick
             foreach (var p in picks.Where(p => p.Hive == Hive.NtUser)) SettingsRead.Values(values, hive, SettingsRead.UserLabel, p.Path, p.Names, p.Depth);
             var files = new List<SettingFile>();
             var facts = new SortedDictionary<string, string>(StringComparer.Ordinal);
-            extra?.Invoke(context, user, values, files, facts, own);
+            extra?.Invoke(context, user, values, files, facts, machineFacts, own);
             users.Add(new SettingsUser(user.UserName, user.Sid, values)
             {
                 Files = files.Count > 0 ? files : null,
@@ -52,7 +58,7 @@ public sealed class RegistryGroup(string id, string label, IReadOnlyList<RegPick
             else if (p.Hive == Hive.System) SettingsRead.Values(machine, controlSet, SettingsRead.SystemLabel, p.Path, p.Names, p.Depth);
         }
         foreach (var n in own) notes.Add(n);
-        return new SettingsPayload(id, users, machine, own);
+        return new SettingsPayload(id, users, machine, own) { Facts = machineFacts.Count > 0 ? machineFacts : null };
     }
 }
 
@@ -73,11 +79,48 @@ public static class WindowsSettings
         new(Hive.NtUser, CV + @"\Lock Screen", Depth: 1),
     ], AppearanceFiles);
 
-    public static IReadOnlyList<ISettingsGroup> Groups { get; } = [Appearance];
+    /// <summary>Explorer options, Quick Access pins (the jump list file) and the desktop icon layout with the resolution it was made at.</summary>
+    public static readonly RegistryGroup Explorer = new("explorer", "Explorer and desktop icons",
+    [
+        new(Hive.NtUser, CV + @"\Explorer\Advanced"),
+        new(Hive.NtUser, CV + @"\Explorer", ["ShowFrequent", "ShowRecent", "ShowCloudFilesInQuickAccess"]),
+        new(Hive.NtUser, CV + @"\Explorer\CabinetState"),
+        new(Hive.NtUser, @"Software\Microsoft\Windows\Shell\Bags\1\Desktop"),
+    ], ExplorerFiles, Resolution);
+
+    public static IReadOnlyList<ISettingsGroup> Groups { get; } = [Appearance, Explorer];
+
+    /// <summary>The jump list file that holds the Quick Access pins (an OLE compound file).</summary>
+    public const string QuickAccessJumpList = @"AppData\Roaming\Microsoft\Windows\Recent\AutomaticDestinations\f01b4d95cf55d32a.automaticDestinations-ms";
+
+    static void ExplorerFiles(SettingsContext context, UserProfile user, IReadOnlyList<SettingValue> values, List<SettingFile> files,
+        SortedDictionary<string, string> facts, IReadOnlyDictionary<string, string> machineFacts, IList<string> notes)
+    {
+        var original = user.OriginalPath + "\\" + QuickAccessJumpList;
+        if (SettingsRead.Keep(context, "explorer", user.UserName, "Quick Access pins", context.OldPc.MapForUser(original, user), original,
+                Path.GetFileName(QuickAccessJumpList), 16L << 20, b => b.StartsWith((ReadOnlySpan<byte>)[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]), notes) is { } pins)
+            files.Add(pins);
+        if (values.Any(v => v.Name == "IconLayouts") && machineFacts.TryGetValue("resolution", out var resolution))
+            facts["iconLayoutResolution"] = resolution;       // the restore skips the layout with a warning on another resolution
+    }
+
+    /// <summary>
+    /// The old PC's display resolution: the newest display configuration Windows recorded (GraphicsDrivers\Configuration,
+    /// the highest Timestamp), its primary surface size.
+    /// </summary>
+    static void Resolution(SettingsContext context, SortedDictionary<string, string> facts, IList<string> notes)
+    {
+        var configs = context.ControlSet()?.Open(@"Control\GraphicsDrivers\Configuration");
+        var newest = configs?.SubKeys.Select(k => (Key: k, Stamp: k.GetNumber("Timestamp") ?? 0)).OrderByDescending(x => x.Stamp)
+            .ThenBy(x => x.Key.Name, StringComparer.Ordinal)
+            .Select(x => x.Key.Open(@"00\00")).FirstOrDefault(k => k?.GetNumber("PrimSurfSize.cx") is > 0);
+        if (newest?.GetNumber("PrimSurfSize.cx") is { } w && newest.GetNumber("PrimSurfSize.cy") is { } h && h > 0)
+            facts["resolution"] = $"{w}x{h}";
+    }
 
     /// <summary>The wallpaper, the theme file and the lock screen picture; the scaling is kept as a fact (the restore only warns).</summary>
     static void AppearanceFiles(SettingsContext context, UserProfile user, IReadOnlyList<SettingValue> values, List<SettingFile> files,
-        SortedDictionary<string, string> facts, IList<string> notes)
+        SortedDictionary<string, string> facts, IReadOnlyDictionary<string, string> machineFacts, IList<string> notes)
     {
         const string Group = "appearance";
         string? Text(string name) => values.FirstOrDefault(v => v.Name.Equals(name, StringComparison.OrdinalIgnoreCase))?.Text;

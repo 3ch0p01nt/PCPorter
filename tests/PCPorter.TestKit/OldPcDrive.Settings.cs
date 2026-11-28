@@ -9,6 +9,7 @@ public sealed partial class OldPcDrive
 {
     public const string Wallpaper = @"C:\Users\bob\Pictures\Wallpapers\lake.jpg";
     public const string ThemeFile = @"C:\Users\bob\AppData\Local\Microsoft\Windows\Themes\Lake.theme";
+    public const string QuickAccessFile = @"C:\Users\bob\AppData\Roaming\Microsoft\Windows\Recent\AutomaticDestinations\f01b4d95cf55d32a.automaticDestinations-ms";
     public static readonly byte[] JpegBytes = [0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, (byte)'J', (byte)'F', (byte)'I', (byte)'F', 0x00, 0x01];
 
     static RegSpec BobSettings(RegSpec hive) => hive
@@ -21,7 +22,20 @@ public sealed partial class OldPcDrive
         .Key(@"Software\Microsoft\Windows\CurrentVersion\Explorer\Accent", k => k.Num("AccentColorMenu", 0xFFD77800).Bin("AccentPalette", 0x99, 0xEB, 0xFF, 0x00, 0x4C, 0xC2, 0xFF, 0x00))
         .Key(@"Software\Microsoft\Windows\DWM", k => k.Num("AccentColor", 0xFFD77800).Num("ColorPrevalence", 1).Num("Composition", 1))
         .Key(@"Software\Microsoft\Windows\CurrentVersion\Lock Screen", k => k.Num("SlideshowEnabled", 0))
-        .Key(@"Software\Microsoft\Windows\CurrentVersion\Lock Screen\Creative", k => k.Num("RotatingLockScreenEnabled", 0));
+        .Key(@"Software\Microsoft\Windows\CurrentVersion\Lock Screen\Creative", k => k.Num("RotatingLockScreenEnabled", 0))
+        // 2.6b Explorer, Quick Access, desktop icons
+        .Key(@"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", k => k.Num("HideFileExt", 0).Num("Hidden", 1).Num("LaunchTo", 1).Num("TaskbarAl", 0))
+        .Key(@"Software\Microsoft\Windows\CurrentVersion\Explorer", k => k.Num("ShowFrequent", 0).Num("ShowRecent", 1).Bin("ShellState", 0x24, 0, 0, 0))
+        .Key(@"Software\Microsoft\Windows\CurrentVersion\Explorer\CabinetState", k => k.Num("FullPath", 1))
+        .Key(@"Software\Microsoft\Windows\Shell\Bags\1\Desktop", k => k.Bin("IconLayouts", 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+            .Num("IconSize", 48).Num("Mode", 1).Num("FFlags", 0x40200225));
+
+    /// <summary>The old PC's SYSTEM hive settings: two display configurations, the newer at 2560x1440.</summary>
+    static RegSpec SystemSettings(RegSpec hive) => hive
+        .Key(@"ControlSet001\Control\GraphicsDrivers\Configuration\SIMULATED_8086_0000_00000000_00020000_0^AAAA", k => k.QNum("Timestamp", 133000000000000000))
+        .Key(@"ControlSet001\Control\GraphicsDrivers\Configuration\SIMULATED_8086_0000_00000000_00020000_0^AAAA\00\00", k => k.Num("PrimSurfSize.cx", 1920).Num("PrimSurfSize.cy", 1080))
+        .Key(@"ControlSet001\Control\GraphicsDrivers\Configuration\DELA1B2_00_07E8_3C^BBBB", k => k.QNum("Timestamp", 134000000000000000))
+        .Key(@"ControlSet001\Control\GraphicsDrivers\Configuration\DELA1B2_00_07E8_3C^BBBB\00\00", k => k.Num("PrimSurfSize.cx", 2560).Num("PrimSurfSize.cy", 1440));
 
     /// <summary>The files bob's settings point to. Call once, before taking a <see cref="Fingerprint"/>.</summary>
     public void AddSettings()
@@ -29,5 +43,6 @@ public sealed partial class OldPcDrive
         File.WriteAllBytes(Long(Wallpaper), JpegBytes);
         Raw(ThemeFile, "[Theme]\r\nDisplayName=Lake\r\n[Control Panel\\Desktop]\r\nWallpaper=" + Wallpaper + "\r\n");
         File.WriteAllBytes(Long($@"C:\ProgramData\Microsoft\Windows\SystemData\{BobSid}\ReadOnly\LockScreen_Z\LockScreen___1920_1080_notdimmed.jpg"), JpegBytes);
+        File.WriteAllBytes(Long(QuickAccessFile), [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1, 0x00, 0x00, 0x3E, 0x00]);      // an OLE compound file
     }
 }

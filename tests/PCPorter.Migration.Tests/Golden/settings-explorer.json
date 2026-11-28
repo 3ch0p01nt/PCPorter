@@ -1,0 +1,94 @@
+{
+  "group": "explorer",
+  "users": [
+    {
+      "user": "bob",
+      "sid": "S-1-5-21-1111-2222-3333-1001",
+      "values": [
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+          "name": "Hidden",
+          "type": "d-word",
+          "text": "1"
+        },
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+          "name": "HideFileExt",
+          "type": "d-word",
+          "text": "0"
+        },
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+          "name": "LaunchTo",
+          "type": "d-word",
+          "text": "1"
+        },
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+          "name": "TaskbarAl",
+          "type": "d-word",
+          "text": "0"
+        },
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer",
+          "name": "ShowFrequent",
+          "type": "d-word",
+          "text": "0"
+        },
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer",
+          "name": "ShowRecent",
+          "type": "d-word",
+          "text": "1"
+        },
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\CabinetState",
+          "name": "FullPath",
+          "type": "d-word",
+          "text": "1"
+        },
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\Shell\\Bags\\1\\Desktop",
+          "name": "FFlags",
+          "type": "d-word",
+          "text": "1075839525"
+        },
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\Shell\\Bags\\1\\Desktop",
+          "name": "IconLayouts",
+          "type": "binary",
+          "data": "AAAAAAAAAAABAAAAAQABAA=="
+        },
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\Shell\\Bags\\1\\Desktop",
+          "name": "IconSize",
+          "type": "d-word",
+          "text": "48"
+        },
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\Shell\\Bags\\1\\Desktop",
+          "name": "Mode",
+          "type": "d-word",
+          "text": "1"
+        }
+      ],
+      "files": [
+        {
+          "role": "Quick Access pins",
+          "originalPath": "C:\\Users\\bob\\AppData\\Roaming\\Microsoft\\Windows\\Recent\\AutomaticDestinations\\f01b4d95cf55d32a.automaticDestinations-ms",
+          "storedAt": "settings\\explorer\\bob\\f01b4d95cf55d32a.automaticDestinations-ms",
+          "size": 12,
+          "sha256": "c7ea227e981abe0ed714150d3c07e02d005c95aab1c2cf879013b53f7636a296"
+        }
+      ],
+      "facts": {
+        "iconLayoutResolution": "2560x1440"
+      }
+    }
+  ],
+  "machine": [],
+  "notes": [],
+  "facts": {
+    "resolution": "2560x1440"
+  }
+}

@@ -70,7 +70,7 @@ public sealed partial class OldPcDrive : IDisposable
             .Key(TaskTree + @"\Backup", k => k.Str("Id", "{AAAAAAAA-0000-0000-0000-000000000003}").Bin("SD", sd)),     // normal
             Path.Combine(config, "SOFTWARE"));
 
-        OffregHiveBuilder.Save(RegSpec.Root().Key("Select", k => k.Num("Current", 1).Num("Default", 1))
+        OffregHiveBuilder.Save(SystemSettings(RegSpec.Root()).Key("Select", k => k.Num("Current", 1).Num("Default", 1))
             .Key(@"ControlSet001\Control\ComputerName\ComputerName", k => k.Str("ComputerName", "OLDPC"))
             .Key(@"ControlSet001\Services\BadVendorSvc", k => k.Num("Start", 2).Num("Type", 16)
                 .Exp("ImagePath", @"C:\Program Files\Bad Vendor\svc host.exe"))                                       // unquoted path with spaces
