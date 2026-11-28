@@ -1,0 +1,24 @@
+<UserControl x:Class="PCPorter.App.Views.SaveFolderPicker"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
+  <StackPanel>
+    <TextBlock x:Name="Heading" FontWeight="SemiBold" />
+    <Grid Margin="0,6,0,4">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+      <ui:TextBox x:Name="OutFolder" />
+      <ui:Button x:Name="BrowseButton" Grid.Column="1" Margin="8,0,0,0" Content="Browse..." Click="Browse_Click" />
+    </Grid>
+    <StackPanel x:Name="SaveDrivesRow" Orientation="Horizontal" Margin="0,2,0,4" Visibility="Collapsed">
+      <TextBlock Text="Drives found:" VerticalAlignment="Center" />
+      <ComboBox x:Name="FoundDrives" Margin="8,0,0,0" MinWidth="320" />
+    </StackPanel>
+    <Border x:Name="SystemDriveWarning" Margin="0,2,0,6" Padding="10,8" CornerRadius="4" Visibility="Collapsed"
+            Background="{DynamicResource SystemFillColorCautionBackgroundBrush}">
+      <DockPanel>
+        <ui:SymbolIcon Symbol="Warning24" Foreground="{DynamicResource SystemFillColorCautionBrush}" Margin="0,0,8,0" VerticalAlignment="Top" />
+        <TextBlock x:Name="SystemDriveWarningText" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+      </DockPanel>
+    </Border>
+  </StackPanel>
+</UserControl>

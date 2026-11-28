@@ -5,7 +5,6 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
-using Microsoft.Win32;
 using PCPorter.App.Infrastructure;
 using PCPorter.Collectors;
 using PCPorter.Core.Case;
@@ -33,7 +32,6 @@ public partial class ScanPage : Page
     CancellationTokenSource? _cts;
     DateTime _startedAt;
     string? _report, _case;
-    bool _seen;                                     // the page is cached for the session: Loaded fires on every visit
 
     const string MemoryKey = "scan";
     readonly PageMemory _memory = Remembered.Pages.Get(MemoryKey);
@@ -42,19 +40,10 @@ public partial class ScanPage : Page
     {
         InitializeComponent();
         Cards.ItemsSource = _cards;
-        _ = WindowsDrives.AttachSaveFolderAsync(OutFolder, SaveDrives, SaveDrivesRow, SystemDriveWarning, SystemDriveWarningText, _memory.SaveFolder);
+        _ = SaveFolder.AttachAsync(_memory.SaveFolder);
         _timer.Tick += (_, _) => Elapsed.Text = $"Elapsed {DateTime.Now - _startedAt:mm\\:ss}";
         ShowLastRun();
-        Drives.SelectionChanged += (_, _) => UpdateDriveHint();
-        Loaded += async (_, _) =>
-        {
-            if (_seen) return;
-            _seen = true;
-            await RefreshDrives();
-            if (_memory.Source == PageMemory.OtherDrive && _cts is null
-                && Drives.ItemsSource is List<DriveChoice> found && found.FirstOrDefault(c => c.Usable && c.Root == _memory.DriveRoot) is { } drive)
-            { Drives.SelectedItem = drive; OtherDrive.IsChecked = true; }
-        };
+        Loaded += async (_, _) => await Source.FirstLoadAsync(_memory, () => _cts is null);
     }
 
     /// <summary>The last finished check, while its report still exists (otherwise it is forgotten).</summary>
@@ -70,38 +59,14 @@ public partial class ScanPage : Page
     void RememberRun(RunOutcome outcome, string summary) =>
         Remembered.Pages.Update(MemoryKey, m => m with { LastRun = new LastRun(DateTime.Now, outcome, summary, _report, _case) });
 
-    /// <summary>Looks for other Windows drives off the UI thread (a sleeping USB disk can take seconds to answer).</summary>
-    async Task RefreshDrives()
-    {
-        DriveHint.Text = "Looking for drives...";
-        var candidates = await Task.Run(WindowsDrives.Find);
-        Drives.ItemsSource = candidates;
-        Drives.SelectedItem = candidates.FirstOrDefault(c => c.Usable);
-        UpdateDriveHint();
-    }
-
-    /// <summary>What was found, with the picked drive's warning (not shut down cleanly) first.</summary>
-    void UpdateDriveHint()
-    {
-        if (Drives.ItemsSource is List<DriveChoice> found) DriveHint.Text = WindowsDrives.Hint(found, _elevated, Drives.SelectedItem as DriveChoice);
-    }
-
-    async void RefreshDrives_Click(object sender, RoutedEventArgs e) => await RefreshDrives();
-
-    void Browse_Click(object sender, RoutedEventArgs e)
-    {
-        var dlg = new OpenFolderDialog { Title = "Where should the results be saved?" };
-        if (dlg.ShowDialog() == true) OutFolder.Text = dlg.FolderName;
-    }
-
     async void Start_Click(object sender, RoutedEventArgs e)
     {
-        var choice = OtherDrive.IsChecked == true ? Drives.SelectedItem as DriveChoice : null;
-        if (OtherDrive.IsChecked == true && choice is not { Usable: true })
+        var choice = Source.IsOtherDrive ? Source.Picked : null;
+        if (Source.IsOtherDrive && choice is not { Usable: true })
         { Show("Pick a drive", "Connect (and unlock) the old PC's drive, then press Refresh.", InfoBarSeverity.Warning); return; }
         var offline = choice?.Root;
         if (offline is null && !_elevated) { Show("Administrator rights needed", "Close PCPorter and start it again as administrator to check this PC.", InfoBarSeverity.Warning); return; }
-        var outRoot = OutFolder.Text.Trim();
+        var outRoot = SaveFolder.Folder;
         // Same check the scan job makes (by volume, so subst letters and mount points count as the drive being checked);
         // asked here too so the person gets the answer before anything starts.
         var check = CaseLocation.Check(outRoot, offline);

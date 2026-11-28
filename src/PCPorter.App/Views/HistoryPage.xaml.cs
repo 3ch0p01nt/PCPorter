@@ -1,8 +1,6 @@
 using System.Diagnostics;
-using System.IO;
 using System.Windows;
 using System.Windows.Controls;
-using Microsoft.Win32;
 using PCPorter.App.Infrastructure;
 using PCPorter.Core.Case;
 using PCPorter.Core.Config;
@@ -23,7 +21,6 @@ public partial class HistoryPage : Page
     CancellationTokenSource? _cts;
     string? _report, _case;
     bool? _allUsersOnThisPc, _restoreOnThisPc;     // the choices to give back when switching from another PC's drive
-    bool _seen;                                     // the page is cached for the session: Loaded fires on every visit
 
     const string MemoryKey = "history";
     readonly PageMemory _memory = Remembered.Pages.Get(MemoryKey);
@@ -31,22 +28,12 @@ public partial class HistoryPage : Page
     public HistoryPage()
     {
         InitializeComponent();
-        _ = WindowsDrives.AttachSaveFolderAsync(OutFolder, SaveDrives, SaveDrivesRow, SystemDriveWarning, SystemDriveWarningText, _memory.SaveFolder);
+        _ = SaveFolder.AttachAsync(_memory.SaveFolder);
         Remembered.RestoreOptions(_memory, ("allUsers", AllUsers), ("restorePoints", RestorePoints));
-        ThisPc.Checked += (_, _) => UpdateOptions();
-        OtherDrive.Checked += (_, _) => UpdateOptions();
+        Source.SourceChanged += (_, _) => UpdateOptions();
         UpdateOptions();
         ShowLastRun();
-        Drives.SelectionChanged += (_, _) => UpdateDriveHint();
-        Loaded += async (_, _) =>
-        {
-            if (_seen) return;
-            _seen = true;
-            await RefreshDrives();
-            if (_memory.Source == PageMemory.OtherDrive && _cts is null
-                && Drives.ItemsSource is List<DriveChoice> found && found.FirstOrDefault(c => c.Usable && c.Root == _memory.DriveRoot) is { } drive)
-            { Drives.SelectedItem = drive; OtherDrive.IsChecked = true; }
-        };
+        Loaded += async (_, _) => await Source.FirstLoadAsync(_memory, () => _cts is null);
     }
 
     /// <summary>The last finished report, while its file still exists (otherwise it is forgotten).</summary>
@@ -62,7 +49,7 @@ public partial class HistoryPage : Page
     void RememberRun(RunOutcome outcome, string summary) =>
         Remembered.Pages.Update(MemoryKey, m => m with { LastRun = new LastRun(DateTime.Now, outcome, summary, _report, _case) });
 
-    bool Offline => OtherDrive.IsChecked == true;
+    bool Offline => Source.IsOtherDrive;
 
     /// <summary>
     /// This PC: other accounts and restore points need administrator. Another PC's drive: every account is always read
@@ -92,39 +79,15 @@ public partial class HistoryPage : Page
         RestorePoints.ToolTip = RestorePoints.IsEnabled ? null : AdminHint.Text;
     }
 
-    /// <summary>Looks for other Windows drives off the UI thread (a sleeping USB disk can take seconds to answer).</summary>
-    async Task RefreshDrives()
-    {
-        DriveHint.Text = "Looking for drives...";
-        var candidates = await Task.Run(WindowsDrives.Find);
-        Drives.ItemsSource = candidates;
-        Drives.SelectedItem = candidates.FirstOrDefault(c => c.Usable);
-        UpdateDriveHint();
-    }
-
-    /// <summary>What was found, with the picked drive's warning (not shut down cleanly) first.</summary>
-    void UpdateDriveHint()
-    {
-        if (Drives.ItemsSource is List<DriveChoice> found) DriveHint.Text = WindowsDrives.Hint(found, _elevated, Drives.SelectedItem as DriveChoice);
-    }
-
-    async void RefreshDrives_Click(object sender, RoutedEventArgs e) => await RefreshDrives();
-
-    void Browse_Click(object sender, RoutedEventArgs e)
-    {
-        var dlg = new OpenFolderDialog { Title = "Where should the report be saved?", InitialDirectory = Directory.Exists(OutFolder.Text) ? OutFolder.Text : null };
-        if (dlg.ShowDialog() == true) OutFolder.Text = dlg.FolderName;
-    }
-
     void Images_Click(object sender, RoutedEventArgs e) =>
         (Application.Current.MainWindow as MainWindow)?.Nav.Navigate(typeof(ThumbsPage));
 
     async void Start_Click(object sender, RoutedEventArgs e)
     {
-        var choice = Offline ? Drives.SelectedItem as DriveChoice : null;
+        var choice = Offline ? Source.Picked : null;
         if (Offline && choice is not { Usable: true })
         { Show("Pick a drive", "Connect (and unlock) the old PC's drive, then press Refresh.", InfoBarSeverity.Warning); return; }
-        var outRoot = OutFolder.Text.Trim();
+        var outRoot = SaveFolder.Folder;
         if (outRoot.Length == 0) { Show("Pick a folder", "Choose where to save the report, ideally on your backup drive.", InfoBarSeverity.Warning); return; }
         if (HistorySetup.SaveFolderProblem(outRoot, choice?.Root) is { } problem) { Show("Pick another folder", problem, InfoBarSeverity.Warning); return; }
 

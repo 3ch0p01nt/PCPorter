@@ -1,7 +1,6 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
-using Microsoft.Win32;
 using PCPorter.App.Infrastructure;
 using PCPorter.Core.Case;
 using PCPorter.Core.Config;
@@ -26,7 +25,7 @@ public partial class ThumbsPage : Page
         InitializeComponent();
         _status = new LiveStatus(Status);
         var memory = Remembered.Pages.Get(MemoryKey);
-        _ = WindowsDrives.AttachSaveFolderAsync(OutFolder, SaveDrives, SaveDrivesRow, SystemDriveWarning, SystemDriveWarningText, memory.SaveFolder);
+        _ = SaveFolder.AttachAsync(memory.SaveFolder);
         Remembered.RestoreOptions(memory, ("webCaches", WebCaches), ("fullIndex", FullIndex), ("allUsers", AllUsers));
         AllUsers.IsEnabled = _elevated;
         if (!_elevated) { AllUsers.IsChecked = false; AllUsers.ToolTip = "Needs PCPorter to run as administrator."; }
@@ -41,15 +40,9 @@ public partial class ThumbsPage : Page
     void RememberRun(RunOutcome outcome, string summary) =>
         Remembered.Pages.Update(MemoryKey, m => m with { LastRun = new LastRun(DateTime.Now, outcome, summary, _reportPath, _caseFolder) });
 
-    void Browse_Click(object sender, RoutedEventArgs e)
-    {
-        var dlg = new OpenFolderDialog { Title = "Where should the report be saved?", InitialDirectory = Directory.Exists(OutFolder.Text) ? OutFolder.Text : null };
-        if (dlg.ShowDialog() == true) OutFolder.Text = dlg.FolderName;
-    }
-
     async void Start_Click(object sender, RoutedEventArgs e)
     {
-        var target = OutFolder.Text.Trim();
+        var target = SaveFolder.Folder;
         var check = CaseLocation.Check(target);
         if (!check.IsAllowed) { Show("Pick another folder", check.Reason!, InfoBarSeverity.Warning); return; }
 
@@ -120,7 +113,7 @@ public partial class ThumbsPage : Page
         StartButton.IsEnabled = !busy;
         CancelButton.IsEnabled = busy;
         Busy.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
-        OutFolder.IsEnabled = SaveDrives.IsEnabled = WebCaches.IsEnabled = FullIndex.IsEnabled = !busy;
+        SaveFolder.OutFolder.IsEnabled = SaveFolder.FoundDrives.IsEnabled = WebCaches.IsEnabled = FullIndex.IsEnabled = !busy;
         AllUsers.IsEnabled = !busy && _elevated;
         LiveStatus.FocusForJob(busy, CancelButton, OpenReport, StartButton);
     }

@@ -873,7 +873,7 @@ try {
 
     # 3. Health and security (another PC's drive) ----------------------------------------------------------------------
     Select-Radio 'OtherDrive'
-    Invoke-El (ElName 'Refresh' 2 $CT::Button)
+    Invoke-El (ElName 'Refresh the list of drives' 2 $CT::Button)
     Start-Sleep -Seconds 3
     $sel = Select-Drive "$Letter\*"
     Check '3.1' "Another PC's drive + Refresh: $Letter\ is listed" ($sel.Picked) "drive list [$($sel.Names -join '; ')]; selected '$($sel.Value)'"

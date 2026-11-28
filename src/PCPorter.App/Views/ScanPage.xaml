@@ -2,6 +2,7 @@
       xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
       xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+      xmlns:local="clr-namespace:PCPorter.App.Views"
       Title="Health and security">
   <ScrollViewer VerticalScrollBarVisibility="Auto">
     <StackPanel Margin="32" MaxWidth="900" HorizontalAlignment="Left">
@@ -11,32 +12,10 @@
 
       <StackPanel x:Name="Inputs">
       <TextBlock Text="What to scan" FontWeight="SemiBold" />
-      <RadioButton x:Name="ThisPc" GroupName="Src" IsChecked="True" Margin="0,6,0,0" Content="This PC" />
-      <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
-        <RadioButton x:Name="OtherDrive" GroupName="Src" Content="Another PC's drive (old PC that won't start):" VerticalAlignment="Center" />
-        <ComboBox x:Name="Drives" Margin="8,0,0,0" MinWidth="200" IsEnabled="{Binding IsChecked, ElementName=OtherDrive}" AutomationProperties.Name="Drive with the other PC's Windows" />
-        <ui:Button Margin="8,0,0,0" Content="Refresh" Click="RefreshDrives_Click" ToolTip="Look again for connected drives that hold Windows" />
-      </StackPanel>
-      <TextBlock x:Name="DriveHint" TextWrapping="Wrap" Opacity="0.75" FontSize="12" Margin="0,4,0,12" />
+      <local:OldDrivePicker x:Name="Source" />
 
-      <TextBlock Text="Save the results to" FontWeight="SemiBold" />
-      <Grid Margin="0,6,0,0">
-        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-        <ui:TextBox x:Name="OutFolder" AutomationProperties.Name="Folder to save the results in" />
-        <ui:Button Grid.Column="1" Margin="8,0,0,0" Content="Browse..." Click="Browse_Click" AutomationProperties.HelpText="Pick the folder for the results, ideally on your backup drive" />
-      </Grid>
-      <StackPanel x:Name="SaveDrivesRow" Orientation="Horizontal" Margin="0,6,0,0" Visibility="Collapsed">
-        <TextBlock Text="Drives found:" VerticalAlignment="Center" />
-        <ComboBox x:Name="SaveDrives" Margin="8,0,0,0" MinWidth="320" AutomationProperties.Name="Drives found to save the results on" />
-      </StackPanel>
-      <Border x:Name="SystemDriveWarning" Margin="0,6,0,0" Padding="10,8" CornerRadius="4" Visibility="Collapsed"
-              Background="{DynamicResource SystemFillColorCautionBackgroundBrush}">
-        <DockPanel>
-          <ui:SymbolIcon Symbol="Warning24" Foreground="{DynamicResource SystemFillColorCautionBrush}" Margin="0,0,8,0" VerticalAlignment="Top" />
-          <TextBlock x:Name="SystemDriveWarningText" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
-        </DockPanel>
-      </Border>
-      <Border Height="16" />
+      <local:SaveFolderPicker x:Name="SaveFolder" What="results" />
+      <Border Height="12" />
       </StackPanel>
 
       <StackPanel Orientation="Horizontal">
