@@ -1,0 +1,373 @@
+using System.Globalization;
+using Microsoft.Data.Sqlite;
+using PCPorter.Core.Security;
+
+namespace PCPorter.Migration.Backup;
+
+/// <summary>
+/// backup.db: the backup's manifest and copy journal (schema: design 2026-11-27 section 2.3, plus the name map and the
+/// three timestamps per entry). <see cref="Open"/> is for a backup this run writes (WAL; copy results are committed in
+/// batches of <see cref="BatchRows"/> rows or after <see cref="BatchDelay"/>); <see cref="OpenReadOnly"/> is for every
+/// backup.db that is not ours (a backup brought to the new PC, a stranger's drive): hardened, read-only, our tables only.
+/// Thread-safe: the copy threads share one store.
+/// </summary>
+public sealed class BackupStore : IDisposable
+{
+    public const int CurrentSchema = 1;
+    public const int BatchRows = 500;
+    public static readonly TimeSpan BatchDelay = TimeSpan.FromSeconds(1);
+
+    /// <summary>Upgrades[i] takes a file from format i + 1 to i + 2 (none yet: format 1 is the first).</summary>
+    static readonly string[] Upgrades = [];
+
+    static readonly string[] Tables = ["meta", "users", "entries", "quarantine", "item_payloads", "restore_runs", "restore_actions", "user_pairs"];
+
+    const string Schema = """
+        CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
+        CREATE TABLE users(old_sid TEXT PRIMARY KEY, name TEXT NOT NULL, profile_path TEXT, selected INTEGER NOT NULL);
+        CREATE TABLE entries(id INTEGER PRIMARY KEY, item_id TEXT NOT NULL, rel_path TEXT NOT NULL, stored_path TEXT, name_note TEXT,
+          source_path TEXT NOT NULL, kind TEXT NOT NULL, size INTEGER NOT NULL, ctime_utc INTEGER NOT NULL, mtime_utc INTEGER NOT NULL,
+          atime_utc INTEGER NOT NULL, attrs INTEGER NOT NULL, hash_xx3 TEXT, link_target TEXT, hardlink_group TEXT,
+          has_sidecar INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL, error TEXT, UNIQUE(item_id, rel_path));
+        CREATE INDEX entries_status ON entries(status);
+        CREATE TABLE quarantine(id INTEGER PRIMARY KEY, source_path TEXT NOT NULL UNIQUE, size INTEGER NOT NULL, sha256 TEXT NOT NULL,
+          reason TEXT NOT NULL, signature_status TEXT NOT NULL, signer TEXT, opted_in INTEGER NOT NULL DEFAULT 0);
+        CREATE TABLE item_payloads(item_id TEXT NOT NULL, key TEXT NOT NULL, json TEXT NOT NULL, PRIMARY KEY(item_id, key));
+        CREATE TABLE restore_runs(run_id TEXT PRIMARY KEY, started_utc INTEGER NOT NULL, finished_utc INTEGER, target_pc TEXT,
+          status TEXT NOT NULL, restore_point_seq INTEGER);
+        CREATE TABLE restore_actions(run_id TEXT NOT NULL, seq INTEGER NOT NULL, item_id TEXT NOT NULL, action_json TEXT NOT NULL,
+          status TEXT NOT NULL, error TEXT, undo_json TEXT, PRIMARY KEY(run_id, seq));
+        CREATE TABLE user_pairs(run_id TEXT NOT NULL, old_sid TEXT NOT NULL, new_sid TEXT, mode TEXT NOT NULL, PRIMARY KEY(run_id, old_sid));
+        """;
+
+    const string EntryColumns = "id, item_id, rel_path, stored_path, name_note, source_path, kind, size, ctime_utc, mtime_utc, atime_utc, attrs, " +
+                                "hash_xx3, link_target, hardlink_group, has_sidecar, status, error";
+
+    readonly SqliteConnection _conn;
+    readonly Lock _gate = new();
+    readonly ITimer? _timer;
+    SqliteTransaction? _batch;
+    int _pending;
+    Exception? _batchFailure;      // a timer commit that failed; thrown to the next caller
+    bool _disposed;
+
+    public int SchemaVersion { get; }
+    public bool IsReadOnly { get; }
+
+    BackupStore(SqliteConnection conn, int version, bool readOnly, TimeProvider? time)
+    {
+        _conn = conn;
+        SchemaVersion = version;
+        IsReadOnly = readOnly;
+        if (!readOnly) _timer = (time ?? TimeProvider.System).CreateTimer(_ => CommitFromTimer(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+    }
+
+    /// <summary>Opens (or creates) a backup.db this run writes. Older formats are upgraded; newer ones refused.</summary>
+    public static BackupStore Open(string path, TimeProvider? time = null) => Open(path, time, Upgrades);
+
+    internal static BackupStore Open(string path, TimeProvider? time, string[] upgrades)
+    {
+        // No pooling: closing must release the file so the drive can be ejected or the folder moved.
+        var conn = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString());
+        try
+        {
+            conn.Open();
+            Exec(conn, null, "PRAGMA journal_mode=WAL;");
+            int target = 1 + upgrades.Length;
+            int v = Version(conn);
+            if (v > target) throw new BackupTooNewException(v);
+            if (v == 0)
+            {
+                using var tx = conn.BeginTransaction();      // all or nothing
+                Exec(conn, tx, Schema + "PRAGMA user_version = 1;");
+                tx.Commit();
+                v = 1;
+            }
+            for (; v < target; v++)
+            {
+                using var tx = conn.BeginTransaction();
+                Exec(conn, tx, upgrades[v - 1]);
+                Exec(conn, tx, $"PRAGMA user_version = {v + 1};");
+                tx.Commit();
+            }
+            return new BackupStore(conn, v, readOnly: false, time);
+        }
+        catch { conn.Dispose(); throw; }
+    }
+
+    /// <summary>
+    /// Opens a backup.db that is not ours (from another PC or any drive): read-only, immutable (no journal or WAL is
+    /// replayed), hardened by <see cref="UntrustedSqlite"/>, every table checked to be a plain table, and only our tables
+    /// readable. Writes fail.
+    /// </summary>
+    /// <exception cref="InvalidDataException">Not a PCPorter backup, or tampered with.</exception>
+    public static BackupStore OpenReadOnly(string path)
+    {
+        var uri = new Uri(Path.GetFullPath(path)).AbsoluteUri + "?mode=ro&immutable=1";
+        var conn = UntrustedSqlite.Open(new SqliteConnectionStringBuilder { DataSource = uri, Mode = SqliteOpenMode.ReadOnly }, UntrustedSqlite.BudgetFor(path));
+        try
+        {
+            int v = Version(conn);
+            if (v > CurrentSchema) throw new BackupTooNewException(v);
+            if (v < 1) throw new InvalidDataException("This file is not a PCPorter backup (backup.db has no backup format).");
+            if (UntrustedSqlite.NotPlainTable(conn, Tables) is { } why) throw new InvalidDataException($"The backup was not read: {why}.");
+            UntrustedSqlite.AllowOnly(conn, Tables);
+            return new BackupStore(conn, v, readOnly: true, null);
+        }
+        catch { conn.Dispose(); throw; }
+    }
+
+    internal string JournalMode { get { lock (_gate) return Convert.ToString(Scalar("PRAGMA journal_mode"), CultureInfo.InvariantCulture)!; } }
+
+    // ---- meta, users, payloads, quarantine (committed at once) ----
+
+    public void SetMeta(string key, string value) =>
+        Write("INSERT INTO meta(key, value) VALUES ($k, $v) ON CONFLICT(key) DO UPDATE SET value = excluded.value", ("$k", key), ("$v", value));
+
+    public string? GetMeta(string key)
+    {
+        lock (_gate) return Scalar("SELECT value FROM meta WHERE key = $k", ("$k", key)) as string;
+    }
+
+    public void AddUser(BackupUser u) =>
+        Write("INSERT OR REPLACE INTO users(old_sid, name, profile_path, selected) VALUES ($s, $n, $p, $sel)",
+            ("$s", u.OldSid), ("$n", u.Name), ("$p", u.ProfilePath), ("$sel", u.Selected));
+
+    public List<BackupUser> Users() => Query("SELECT old_sid, name, profile_path, selected FROM users ORDER BY name",
+        r => new BackupUser(r.GetString(0), r.GetString(1), r.IsDBNull(2) ? null : r.GetString(2), r.GetInt64(3) != 0));
+
+    public void SavePayload(string itemId, string key, string json) =>
+        Write("INSERT OR REPLACE INTO item_payloads(item_id, key, json) VALUES ($i, $k, $j)", ("$i", itemId), ("$k", key), ("$j", json));
+
+    public string? Payload(string itemId, string key)
+    {
+        lock (_gate) return Scalar("SELECT json FROM item_payloads WHERE item_id = $i AND key = $k", ("$i", itemId), ("$k", key)) as string;
+    }
+
+    public void AddQuarantine(QuarantineRow q) =>
+        Write("""
+            INSERT INTO quarantine(source_path, size, sha256, reason, signature_status, signer, opted_in) VALUES ($p, $sz, $h, $r, $ss, $sg, $o)
+            ON CONFLICT(source_path) DO UPDATE SET size = excluded.size, sha256 = excluded.sha256, reason = excluded.reason,
+              signature_status = excluded.signature_status, signer = excluded.signer
+            """,
+            ("$p", q.SourcePath), ("$sz", q.Size), ("$h", q.Sha256), ("$r", q.Reason), ("$ss", q.SignatureStatus), ("$sg", q.Signer), ("$o", q.OptedIn));
+
+    public void SetOptIn(string sourcePath, bool optedIn) =>
+        Write("UPDATE quarantine SET opted_in = $o WHERE source_path = $p", ("$o", optedIn), ("$p", sourcePath));
+
+    public List<QuarantineRow> Quarantine() => Query(
+        "SELECT source_path, size, sha256, reason, signature_status, signer, opted_in FROM quarantine ORDER BY source_path",
+        r => new QuarantineRow(r.GetString(0), r.GetInt64(1), r.GetString(2), r.GetString(3), r.GetString(4), r.IsDBNull(5) ? null : r.GetString(5), r.GetInt64(6) != 0));
+
+    // ---- entries ----
+
+    /// <summary>
+    /// Adds or refreshes plan rows (key: item id + original relative path) in one transaction. A row already copied
+    /// stays copied (with its hash) only while its size and modified time are unchanged, which is what makes a re-run
+    /// resume and a top-up copy only changes; every other row takes the new plan's status.
+    /// </summary>
+    public void UpsertPlanned(IEnumerable<BackupEntry> entries)
+    {
+        lock (_gate)
+        {
+            ThrowIfUnusable();
+            CommitBatch();
+            using var tx = _conn.BeginTransaction();
+            using var cmd = _conn.CreateCommand();
+            cmd.Transaction = tx;
+            cmd.CommandText = """
+                INSERT INTO entries(item_id, rel_path, stored_path, name_note, source_path, kind, size, ctime_utc, mtime_utc, atime_utc, attrs,
+                  link_target, hardlink_group, has_sidecar, status, error)
+                VALUES ($item, $rel, $stored, $note, $src, $kind, $size, $ct, $mt, $at, $attrs, $link, $group, $side, $status, $error)
+                ON CONFLICT(item_id, rel_path) DO UPDATE SET
+                  status = CASE WHEN entries.status = 'copied' AND entries.size = excluded.size AND entries.mtime_utc = excluded.mtime_utc
+                           THEN 'copied' ELSE excluded.status END,
+                  hash_xx3 = CASE WHEN entries.status = 'copied' AND entries.size = excluded.size AND entries.mtime_utc = excluded.mtime_utc
+                             THEN entries.hash_xx3 ELSE NULL END,
+                  error = excluded.error, stored_path = excluded.stored_path, name_note = excluded.name_note, source_path = excluded.source_path,
+                  kind = excluded.kind, size = excluded.size, ctime_utc = excluded.ctime_utc, mtime_utc = excluded.mtime_utc,
+                  atime_utc = excluded.atime_utc, attrs = excluded.attrs, link_target = excluded.link_target,
+                  hardlink_group = excluded.hardlink_group, has_sidecar = excluded.has_sidecar
+                """;
+            var p = new Dictionary<string, SqliteParameter>();
+            foreach (var name in new[] { "$item", "$rel", "$stored", "$note", "$src", "$kind", "$size", "$ct", "$mt", "$at", "$attrs", "$link", "$group", "$side", "$status", "$error" })
+                p[name] = cmd.Parameters.Add(new SqliteParameter { ParameterName = name });   // type follows each value
+            foreach (var e in entries)
+            {
+                p["$item"].Value = e.ItemId; p["$rel"].Value = e.RelPath; p["$stored"].Value = Db(e.StoredPath); p["$note"].Value = Db(e.NameNote);
+                p["$src"].Value = e.SourcePath; p["$kind"].Value = Name(e.Kind); p["$size"].Value = e.Size;
+                p["$ct"].Value = Ticks(e.Times.CreatedUtc); p["$mt"].Value = Ticks(e.Times.ModifiedUtc); p["$at"].Value = Ticks(e.Times.AccessedUtc);
+                p["$attrs"].Value = (long)e.Attrs; p["$link"].Value = Db(e.LinkTarget); p["$group"].Value = Db(e.HardLinkGroup);
+                p["$side"].Value = e.HasSidecar; p["$status"].Value = Name(e.Status); p["$error"].Value = Db(e.Error);
+                cmd.ExecuteNonQuery();
+            }
+            tx.Commit();
+        }
+    }
+
+    /// <summary>Records a committed copy (batched: see <see cref="Flush"/>). Size and times are what was copied.</summary>
+    public void MarkCopied(long id, string hashXx3, long size, FileTimes times) =>
+        Batched("UPDATE entries SET status = 'copied', hash_xx3 = $h, size = $s, ctime_utc = $ct, mtime_utc = $mt, atime_utc = $at, error = NULL WHERE id = $id",
+            ("$h", hashXx3), ("$s", size), ("$ct", Ticks(times.CreatedUtc)), ("$mt", Ticks(times.ModifiedUtc)), ("$at", Ticks(times.AccessedUtc)), ("$id", id));
+
+    public void MarkFailed(long id, string error) =>
+        Batched("UPDATE entries SET status = 'failed', hash_xx3 = NULL, error = $e WHERE id = $id", ("$e", error), ("$id", id));
+
+    public void MarkSkipped(long id, string reason) =>
+        Batched("UPDATE entries SET status = 'skipped', hash_xx3 = NULL, error = $e WHERE id = $id", ("$e", reason), ("$id", id));
+
+    public List<BackupEntry> Entries(string? itemId = null, EntryStatus? status = null) => Query(
+        $"SELECT {EntryColumns} FROM entries WHERE ($i IS NULL OR item_id = $i) AND ($s IS NULL OR status = $s) ORDER BY id",
+        ReadEntry, ("$i", itemId), ("$s", status is { } s ? Name(s) : null));
+
+    /// <summary>Commits the copy results waiting in the current batch.</summary>
+    public void Flush()
+    {
+        lock (_gate) { ThrowIfUnusable(); CommitBatch(); }
+    }
+
+    public void Dispose()
+    {
+        lock (_gate)
+        {
+            if (_disposed) return;
+            _disposed = true;
+            _timer?.Dispose();
+            try
+            {
+                if (!IsReadOnly && _batchFailure is null)
+                {
+                    CommitBatch();
+                    // Leave one self-contained file: a reader opening it immutable (OpenReadOnly) never replays a WAL.
+                    Exec(_conn, null, "PRAGMA wal_checkpoint(TRUNCATE); PRAGMA journal_mode=DELETE;");
+                }
+            }
+            finally
+            {
+                _batch?.Dispose();
+                _conn.Dispose();
+            }
+        }
+    }
+
+    // ---- plumbing ----
+
+    void Batched(string sql, params (string Name, object? Value)[] args)
+    {
+        lock (_gate)
+        {
+            ThrowIfUnusable();
+            if (_batch is null)
+            {
+                _batch = _conn.BeginTransaction();
+                _timer!.Change(BatchDelay, Timeout.InfiniteTimeSpan);
+            }
+            using (var cmd = Command(sql, args)) cmd.ExecuteNonQuery();
+            if (++_pending >= BatchRows) CommitBatch();
+        }
+    }
+
+    void CommitFromTimer()
+    {
+        lock (_gate)
+        {
+            if (_disposed || _batchFailure is not null) return;
+            try { CommitBatch(); }
+            catch (Exception e) { _batchFailure = e; }      // e.g. the drive was unplugged: the next caller gets it
+        }
+    }
+
+    void CommitBatch()
+    {
+        if (_batch is null) return;
+        var batch = _batch;
+        _batch = null;
+        _pending = 0;
+        _timer?.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+        try { batch.Commit(); }
+        finally { batch.Dispose(); }
+    }
+
+    void ThrowIfUnusable()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_batchFailure is { } e) throw new IOException($"The backup journal could not be saved: {e.Message}", e);
+    }
+
+    void Write(string sql, params (string Name, object? Value)[] args)
+    {
+        lock (_gate)
+        {
+            ThrowIfUnusable();
+            CommitBatch();
+            using var cmd = Command(sql, args);
+            cmd.ExecuteNonQuery();
+        }
+    }
+
+    List<T> Query<T>(string sql, Func<SqliteDataReader, T> read, params (string Name, object? Value)[] args)
+    {
+        lock (_gate)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            using var cmd = Command(sql, args);
+            using var r = cmd.ExecuteReader();
+            var list = new List<T>();
+            while (r.Read()) list.Add(read(r));
+            return list;
+        }
+    }
+
+    object? Scalar(string sql, params (string Name, object? Value)[] args)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        using var cmd = Command(sql, args);
+        return cmd.ExecuteScalar();
+    }
+
+    SqliteCommand Command(string sql, (string Name, object? Value)[] args)
+    {
+        var cmd = _conn.CreateCommand();
+        cmd.Transaction = _batch;
+        cmd.CommandText = sql;
+        foreach (var (name, value) in args) cmd.Parameters.AddWithValue(name, value ?? DBNull.Value);
+        return cmd;
+    }
+
+    static void Exec(SqliteConnection conn, SqliteTransaction? tx, string sql)
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = sql;
+        cmd.ExecuteNonQuery();
+    }
+
+    static int Version(SqliteConnection conn)
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "PRAGMA user_version";
+        return Convert.ToInt32(cmd.ExecuteScalar(), CultureInfo.InvariantCulture);
+    }
+
+    static BackupEntry ReadEntry(SqliteDataReader r) =>
+        new(r.GetString(1), r.GetString(2), r.GetString(5), Enum.Parse<EntryKind>(r.GetString(6), ignoreCase: true), r.GetInt64(7),
+            new FileTimes(FromTicks(r.GetInt64(8)), FromTicks(r.GetInt64(9)), FromTicks(r.GetInt64(10))), (FileAttributes)r.GetInt64(11))
+        {
+            Id = r.GetInt64(0),
+            StoredPath = Text(r, 3),
+            NameNote = Text(r, 4),
+            HashXx3 = Text(r, 12),
+            LinkTarget = Text(r, 13),
+            HardLinkGroup = Text(r, 14),
+            HasSidecar = r.GetInt64(15) != 0,
+            Status = Enum.Parse<EntryStatus>(r.GetString(16), ignoreCase: true),
+            Error = Text(r, 17),
+        };
+
+    static string? Text(SqliteDataReader r, int i) => r.IsDBNull(i) ? null : r.GetString(i);
+    static object Db(string? s) => (object?)s ?? DBNull.Value;
+    static string Name(EntryKind k) => k.ToString().ToLowerInvariant();
+    static string Name(EntryStatus s) => s.ToString().ToLowerInvariant();
+    static long Ticks(DateTime utc) => utc.Kind == DateTimeKind.Local ? utc.ToUniversalTime().Ticks : utc.Ticks;
+    static DateTime FromTicks(long ticks) => new(ticks, DateTimeKind.Utc);
+}
