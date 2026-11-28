@@ -31,6 +31,8 @@ public sealed class BackupRunOptions
     public VerifyMode Verify { get; init; } = VerifyMode.Full;
     /// <summary>Programs, scripts, macro documents, disk images and MZ-headed files are listed, not copied (hard rule 5).</summary>
     public bool Quarantine { get; init; } = true;
+    /// <summary>A failing old disk (pre-flight): each user's Documents, Desktop and Pictures are copied before everything else.</summary>
+    public bool ImportantFirst { get; init; }
     /// <summary>Signature check for quarantined files (opt-in needs a valid signature). The app passes the offline Authenticode checker.</summary>
     public Collectors.ISignatureChecker Signatures { get; init; } = new Collectors.NoSignatureChecker();
 }
@@ -152,9 +154,26 @@ public sealed class BackupRun(BackupRunOptions options)
         finally { Close(ref store); }
     }
 
-    List<CopyJob> Jobs(BackupStore store) =>
-        store.Entries(status: EntryStatus.Planned).Where(e => e.Kind == EntryKind.File)
-            .Select(e => new CopyJob(e, BackupLayout.PathOf(options.BackupFolder, e))).ToList();
+    List<CopyJob> Jobs(BackupStore store)
+    {
+        var files = store.Entries(status: EntryStatus.Planned).Where(e => e.Kind == EntryKind.File);
+        if (options.ImportantFirst) files = files.OrderBy(Rank);          // stable: walk order inside each rank
+        return files.Select(e => new CopyJob(e, BackupLayout.PathOf(options.BackupFolder, e))).ToList();
+    }
+
+    /// <summary>users\&lt;name&gt;\Documents first, then Desktop, then Pictures, then the rest.</summary>
+    int Rank(BackupEntry e)
+    {
+        foreach (var root in options.Roots.Where(r => r.Kind == RootKind.Profile))
+        {
+            var prefix = root.RelPrefix.Trim('\\') + "\\";
+            if (!e.RelPath.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
+            var top = e.RelPath[prefix.Length..].Split('\\')[0];
+            int i = Array.FindIndex(Preflight.ImportantFolders, f => f.Equals(top, StringComparison.OrdinalIgnoreCase));
+            return i < 0 ? Preflight.ImportantFolders.Length : i;
+        }
+        return Preflight.ImportantFolders.Length;
+    }
 
     static long Estimate(VolumeFacts target, List<CopyJob> jobs)
     {
