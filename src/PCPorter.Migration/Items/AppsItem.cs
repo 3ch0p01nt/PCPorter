@@ -115,7 +115,7 @@ public sealed partial class AppsItem(Func<BackupContext, IReadOnlyList<Installed
         var list = planned.Select(a => a with { Selected = ticked.Contains(Key(a)) }).ToList();
         var notes = new List<string>();
         if (list.Count(a => a.Winget is { Reliable: false }) is > 0 and var probably)
-            notes.Add($"{probably} app(s) were matched to winget by name only; they are marked \"probably\" and left out of the import file.");
+            notes.Add($"{probably} app(s) were matched to winget by name only; they are marked \"probably\", unticked unless the owner ticked them, and left out of the import file.");
 
         var payload = ItemJson.Write(new AppsPayload(list, notes));
         store.SavePayload(Id, AppsKey, payload);
@@ -188,7 +188,7 @@ public sealed partial class AppsItem(Func<BackupContext, IReadOnlyList<Installed
         var winget = app.WingetId is { } id ? new WingetMatch(id, app.WingetSource ?? "winget", ReliableMethods.Contains(app.MatchMethod ?? ""), app.MatchMethod ?? "None") : null;
         bool userOnly = winget is not null && UserOnlyPackages.Contains(winget.Id);
         AppEntry E(AppPlan plan, string? reason, string? link = null) =>
-            new(app.Name, app.Version, app.Publisher, app.Scope, app.Kind, plan, plan is AppPlan.Winget or AppPlan.Store, reason,
+            new(app.Name, app.Version, app.Publisher, app.Scope, app.Kind, plan, plan is AppPlan.Winget or AppPlan.Store && winget?.Reliable != false, reason,
                 winget, app.PackageFamilyName, app.ChocoId, app.ScoopId, userOnly, link, app.SourceKey);
 
         if (app.Kind == AppKind.Runtime) return E(AppPlan.Skip, "A shared runtime: the apps that need it install it again.");
@@ -202,7 +202,7 @@ public sealed partial class AppsItem(Func<BackupContext, IReadOnlyList<Installed
         if (winget is not null)
         {
             var plan = winget.Source.Equals("msstore", StringComparison.OrdinalIgnoreCase) ? AppPlan.Store : AppPlan.Winget;
-            return E(plan, winget.Reliable ? null : "Matched by name: probably this winget package.");
+            return E(plan, winget.Reliable ? null : "Matched by name: probably this winget package. Left unticked: tick it to install it.");
         }
         if (app.Kind == AppKind.Store && app.PackageFamilyName is not null) return E(AppPlan.Store, null);
         if (app.ChocoId is not null || app.ScoopId is not null) return E(AppPlan.PackageManager, "Installed with Chocolatey or Scoop: the same command is on the checklist.");

@@ -119,8 +119,8 @@
       "scope": "Machine",
       "kind": "win32",
       "plan": "winget",
-      "selected": true,
-      "reason": "Matched by name: probably this winget package.",
+      "selected": false,
+      "reason": "Matched by name: probably this winget package. Left unticked: tick it to install it.",
       "winget": {
         "id": "jqlang.jq",
         "source": "winget",
@@ -150,8 +150,8 @@
       "scope": "Machine",
       "kind": "win32",
       "plan": "winget",
-      "selected": true,
-      "reason": "Matched by name: probably this winget package.",
+      "selected": false,
+      "reason": "Matched by name: probably this winget package. Left unticked: tick it to install it.",
       "winget": {
         "id": "JetBrains.PyCharm.Community",
         "source": "winget",
@@ -168,8 +168,8 @@
       "scope": "Machine",
       "kind": "win32",
       "plan": "winget",
-      "selected": true,
-      "reason": "Matched by name: probably this winget package.",
+      "selected": false,
+      "reason": "Matched by name: probably this winget package. Left unticked: tick it to install it.",
       "winget": {
         "id": "Python.Python.3.12",
         "source": "winget",
@@ -193,6 +193,6 @@
     }
   ],
   "notes": [
-    "3 app(s) were matched to winget by name only; they are marked \"probably\" and left out of the import file."
+    "3 app(s) were matched to winget by name only; they are marked \"probably\", unticked unless the owner ticked them, and left out of the import file."
   ]
 }

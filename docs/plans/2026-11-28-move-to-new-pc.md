@@ -235,7 +235,7 @@ uploading 300 GB into a 5 GB plan is never the default.
 ### 7.2 Apps
 | Item | Backup | Restore | Kind |
 |---|---|---|---|
-| Installed apps | apps.json (Uninstall keys, Appx, winget/choco/scoop, portable) + winget ids from `InstalledApp.WingetId` (catalog match; NameMatch rows shown as "probably") + last used (UserAssist, new parser) | winget install (scope per package, 8.1), Store apps via msstore ids, others: vendor link on the checklist | A / C |
+| Installed apps | apps.json (Uninstall keys, Appx, winget/choco/scoop, portable) + winget ids from `InstalledApp.WingetId` (catalog match; NameMatch rows shown as "probably", unticked by default: the owner opts in) + last used (UserAssist, new parser) | winget install (scope per package, 8.1), Store apps via msstore ids, others: vendor link on the checklist | A / C |
 | "Apps you no longer use" | UserAssist last run > 12 months | Unticked in review | - |
 | Runtimes/redistributables, drivers, OEM tools | Recognised | Skipped (Windows Update and installers bring them) | - |
 | Antivirus | `AvDetector` | Never installed automatically: vendor link + "release the old PC's seat" | C |

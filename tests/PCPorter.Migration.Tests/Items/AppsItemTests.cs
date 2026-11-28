@@ -48,6 +48,8 @@ public sealed class AppsItemTests : IDisposable
         Assert.Equal((AppPlan.Winget, false), (plan["jq"].Plan, plan["jq"].Winget!.Reliable));
         Assert.Contains("probably", plan["jq"].Reason);
         Assert.True(plan["Spotify"].UserOnly);
+        Assert.Equal((true, true), (plan["Family Photos"].Selected, plan["Spotify"].Selected));
+        Assert.True(plan["WhatsApp"].Selected);
         Assert.False(plan["7-Zip"].UserOnly);
         Assert.Equal(AppPlan.Store, plan["WhatsApp"].Plan);
         foreach (var skipped in new[] { "Microsoft Visual C++ 2015-2022 Redistributable (x64)", "Realtek Audio Driver", "Dell SupportAssist", "Hidden Part" })
@@ -57,6 +59,16 @@ public sealed class AppsItemTests : IDisposable
         Assert.StartsWith("https://", plan["Norton 360"].Link);
         Assert.Equal(AppPlan.Launcher, plan["Portal 2"].Plan);
         Assert.Equal((AppPlan.Vendor, "https://maker.example/Old-Thing"), (plan["Old Thing"].Plan, plan["Old Thing"].Link));
+    }
+
+    [Fact]
+    public void A_probable_match_is_shown_and_marked_but_unticked_until_the_owner_opts_in()
+    {
+        var jq = AppsItem.Plan(Sample).Single(a => a.Name == "jq");
+        Assert.Equal((AppPlan.Winget, false, false), (jq.Plan, jq.Winget!.Reliable, jq.Selected));
+        Assert.Contains("tick it", jq.Reason);
+        var store = AppsItem.Plan([App("Paint Pro", AppKind.Store, winget: "9ABCDEF", source: "msstore")]).Single();
+        Assert.Equal((AppPlan.Store, false), (store.Plan, store.Selected));
     }
 
     [Fact]
