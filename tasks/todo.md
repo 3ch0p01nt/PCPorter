@@ -193,3 +193,9 @@ published EXE. Possible later tweak: drop ReadyToRun to shrink the EXE.
 - [x] regress.ps1: 2-minute limit per headless Edge run (one hung for 85 minutes)
 - [x] Release level ALL PASSED (1,300 tests + smoke, 746 s); zip through the gate; v0.1.0 release replaced (d3a4ee5)
 - [ ] Owner: try the new zip on the real One Touch exFAT drive
+
+## Move to my new PC (backup and restore) - plan (2026-11-28)
+- [x] Plan: docs/plans/2026-11-28-move-to-new-pc.md (decisions: plain secrets, unsigned + SAC path, simulated restore
+      tests, one release); independent review (24 findings) folded in; earlier design merged to main
+- [ ] Phase 0: groundwork refactors + spikes 0.6-0.10 (0.7 needs the owner's new PC or a clean VM)
+- [ ] Phases 1-7 per the plan; owner runs docs/testing/move-checklist.md on the real PCs
