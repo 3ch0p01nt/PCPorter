@@ -12,6 +12,8 @@
   <ItemGroup>
     <!-- Built-in app rules (docs/rules-format.md), embedded so the shipped set cannot be swapped next to the EXE. -->
     <EmbeddedResource Include="Rules\apps\*.json" LogicalName="rules/apps/%(Filename)%(Extension)" />
+    <!-- Game save locations in the Ludusavi manifest format (CC BY-NC-SA 4.0, attributed in the file). -->
+    <EmbeddedResource Include="Rules\games\ludusavi.yaml" LogicalName="rules/games/ludusavi.yaml" />
   </ItemGroup>
 
   <ItemGroup>

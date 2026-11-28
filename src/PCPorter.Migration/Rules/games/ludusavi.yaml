@@ -1,0 +1,86 @@
+# Game save locations in the format of the Ludusavi manifest.
+# Ludusavi project: https://github.com/mtkennerly/ludusavi-manifest (manifest data licensed CC BY-NC-SA 4.0).
+# This file is a small hand-written subset in that format, attributed to the Ludusavi project, for personal,
+# non-commercial use inside PCPorter. It is not a copy of the full manifest; PCPorter reads no network.
+---
+Among Us:
+  files:
+    <winLocalAppDataLow>/Innersloth/Among Us:
+      tags:
+        - save
+        - config
+  registry:
+    HKEY_CURRENT_USER/Software/Innersloth/Among Us:
+      tags:
+        - config
+  steam:
+    id: 945360
+Celeste:
+  files:
+    <base>/Saves:
+      tags:
+        - save
+  installDir:
+    Celeste: {}
+  steam:
+    id: 504230
+"Cities: Skylines":
+  files:
+    <winLocalAppData>/Colossal Order/Cities_Skylines/Saves:
+      tags:
+        - save
+  steam:
+    id: 255710
+Factorio:
+  files:
+    <winAppData>/Factorio/saves:
+      tags:
+        - save
+    <winAppData>/Factorio/config:
+      tags:
+        - config
+  steam:
+    id: 427520
+Hollow Knight:
+  files:
+    <home>/AppData/LocalLow/Team Cherry/Hollow Knight/*.dat:
+      tags:
+        - save
+  registry:
+    HKEY_CURRENT_USER/Software/Team Cherry/Hollow Knight:
+      tags:
+        - config
+  steam:
+    id: 367520
+Stardew Valley:
+  files:
+    <winAppData>/StardewValley/Saves:
+      tags:
+        - save
+    <home>/.local/share/StardewValley/Saves:
+      when:
+        - os: linux
+      tags:
+        - save
+  steam:
+    id: 413150
+Terraria:
+  files:
+    <winDocuments>/My Games/Terraria:
+      tags:
+        - save
+        - config
+  steam:
+    id: 105600
+"The Witcher 3: Wild Hunt":
+  files:
+    <winDocuments>/The Witcher 3/gamesaves:
+      tags:
+        - save
+    <winDocuments>/The Witcher 3/user.settings:
+      tags:
+        - config
+  steam:
+    id: 292030
+  gog:
+    id: 1207664663
