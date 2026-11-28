@@ -43,7 +43,7 @@ public sealed record CopyPassResult(int Copied, int Skipped, int Failed, long By
 /// </summary>
 /// <param name="afterEach">Runs on the writer thread after each file is recorded (sidecars, free-space check, progress); a pause stops the pass.</param>
 public sealed class ParallelCopier(ISourceReader source, IFileWriter writer, CopyTuning tuning, Action<TimeSpan, CancellationToken>? wait = null,
-    Func<CopyJob, CopyResult, BackupPause?>? afterEach = null)
+    Func<CopyJob, CopyResult, BackupPause?>? afterEach = null, bool quarantine = false)
 {
     sealed record Prefetched(CopyJob Job, byte[]? Bytes, Exception? Error);
 
@@ -71,14 +71,14 @@ public sealed class ParallelCopier(ISourceReader source, IFileWriter writer, Cop
             foreach (var item in queue.GetConsumingEnumerable(ct))
             {
                 if (state.Stopped(ct)) continue;      // keep draining, so no reader waits on a full queue
-                var copier = new Copier(new PrefetchedSource(item, source), writer, FileHasher.BufferSize, wait);
+                var copier = new Copier(new PrefetchedSource(item, source), writer, FileHasher.BufferSize, wait, quarantine);
                 Record(copier, item.Job);
             }
         }
 
         void LargeWriter()
         {
-            var copier = new Copier(source, writer, tuning.LargeBufferBytes, wait);
+            var copier = new Copier(source, writer, tuning.LargeBufferBytes, wait, quarantine);
             foreach (var job in large)
             {
                 if (state.Stopped(ct)) break;
@@ -121,7 +121,7 @@ public sealed class ParallelCopier(ISourceReader source, IFileWriter writer, Cop
     /// <summary>Reads a small file whole (the copier opens it again only to retry). Placeholders are never opened.</summary>
     Prefetched Prefetch(CopyJob job, CancellationToken ct)
     {
-        if (!Copier.Opens(job.Entry)) return new(job, null, null);
+        if (!Copier.Opens(job.Entry, quarantine)) return new(job, null, null);
         try
         {
             using var s = source.OpenRead(job.Entry.SourcePath);
@@ -189,7 +189,7 @@ public sealed class ParallelCopier(ISourceReader source, IFileWriter writer, Cop
                 switch (r.Outcome)
                 {
                     case CopyOutcome.Copied: _copied++; _bytes += r.Size; break;
-                    case CopyOutcome.Skipped: _skipped++; break;
+                    case CopyOutcome.Skipped or CopyOutcome.Quarantined: _skipped++; break;
                     case CopyOutcome.Failed when !r.PausesRun: _failed++; break;
                 }
             }

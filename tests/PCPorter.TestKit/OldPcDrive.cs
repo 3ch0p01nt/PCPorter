@@ -169,24 +169,54 @@ public sealed partial class OldPcDrive : IDisposable
             new CatalogPackage("SmallShop.FamilyPhotos", NormNames: ["familyphotos"], NormPublishers: ["smallshop"]));
     }
 
-    /// <summary>Every file (size, last-write time, SHA-256) and folder (last-write time) on the drive.</summary>
+    /// <summary>
+    /// Every file (size, last-write time, attributes, SHA-256) and folder (last-write time) on the drive, read through
+    /// \\?\ paths, plus the planted Zone.Identifier stream. Links are listed and never walked (the edge cases hold a loop).
+    /// </summary>
     public IReadOnlyDictionary<string, string> Fingerprint()
     {
-        var map = new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var dir in Directory.EnumerateDirectories(Root, "*", SearchOption.AllDirectories))
-            map[Path.GetRelativePath(Root, dir) + "\\"] = $"dir {Directory.GetLastWriteTimeUtc(dir):O}";   // changes if a file was created and deleted
-        foreach (var file in Directory.EnumerateFiles(Root, "*", SearchOption.AllDirectories))
+        var map = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        var root = @"\\?\" + Root.TrimEnd('\\');
+        var pending = new Stack<string>([root]);
+        while (pending.Count > 0)
         {
-            var info = new FileInfo(file);
-            using var fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-            map[Path.GetRelativePath(Root, file)] = $"{info.Length} {info.LastWriteTimeUtc:O} {Convert.ToHexString(SHA256.HashData(fs))}";
+            foreach (var entry in new DirectoryInfo(pending.Pop()).EnumerateFileSystemInfos("*", new EnumerationOptions { AttributesToSkip = 0 }))
+            {
+                var rel = entry.FullName[(root.Length + 1)..];
+                if (entry is DirectoryInfo d)
+                {
+                    // The folder's own time (a listing's copy in the parent index is updated late); changes if a file was created and deleted.
+                    map[rel + "\\"] = $"dir {Directory.GetLastWriteTimeUtc(d.FullName):O} {d.Attributes}";
+                    if (!d.Attributes.HasFlag(FileAttributes.ReparsePoint)) pending.Push(d.FullName);
+                    continue;
+                }
+                var info = (FileInfo)entry;
+                map[rel] = $"{info.Length} {info.LastWriteTimeUtc:O} {info.Attributes} {ContentHash(info)}";
+            }
         }
+        var zone = @"\\?\" + At(@"C:\Users\bob\Downloads\guide.pdf") + ":Zone.Identifier";
+        if (File.Exists(@"\\?\" + At(@"C:\Users\bob\Downloads\guide.pdf"))) map[@"Users\bob\Downloads\guide.pdf:Zone.Identifier"] = File.ReadAllText(zone);
         return map;
+    }
+
+    /// <summary>
+    /// SHA-256 of the content; for files over 64 MB (the 4 GB sparse edge case: SHA-256 runs at about 200 MB/s here) of
+    /// the first and last 1 MB only. Size and modified time still catch any write, and PCPorter opens sources read-only.
+    /// </summary>
+    static string ContentHash(FileInfo info)
+    {
+        using var fs = new FileStream(info.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        if (fs.Length <= 64L << 20) return Convert.ToHexString(SHA256.HashData(fs));
+        var edges = new byte[2 << 20];
+        fs.ReadExactly(edges, 0, 1 << 20);
+        fs.Seek(-(1 << 20), SeekOrigin.End);
+        fs.ReadExactly(edges, 1 << 20, 1 << 20);
+        return "edges " + Convert.ToHexString(SHA256.HashData(edges));
     }
 
     public void Dispose()
     {
         SqliteConnection.ClearAllPools();
-        try { Directory.Delete(Root, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        try { TempTree.Remove(Root); } catch (IOException) { } catch (UnauthorizedAccessException) { }
     }
 }

@@ -1,6 +1,8 @@
 using System.Buffers;
 using PCPorter.Collectors.Sources;
 using PCPorter.Core.IO;
+using PCPorter.Migration.Quarantine;
+using Q = PCPorter.Migration.Quarantine.QuarantineReason;
 
 namespace PCPorter.Migration.Backup;
 
@@ -28,6 +30,8 @@ public interface IFileWriter
     void SetTimesAndAttributes(string path, FileTimes times, FileAttributes attributes);
     /// <summary>Best effort: removes a file if it is there.</summary>
     void Delete(string path);
+    /// <summary>Marks a new partial file sparse (NTFS); false where the drive cannot hold sparse files (exFAT): it is written full.</summary>
+    bool MakeSparse(Stream stream) => false;
 }
 
 /// <summary>The backup folder on a real drive, every path in its \\?\ form (long paths).</summary>
@@ -75,9 +79,18 @@ public sealed class FileSystemWriter : IFileWriter
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
+
+    public bool MakeSparse(Stream stream) =>
+        stream is FileStream fs && DeviceIoControl(fs.SafeFileHandle, 0x000900C4 /* FSCTL_SET_SPARSE */, IntPtr.Zero, 0, IntPtr.Zero, 0, out _, IntPtr.Zero);
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true)]
+    [System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    static extern bool DeviceIoControl(Microsoft.Win32.SafeHandles.SafeFileHandle h, uint code, IntPtr inBuffer, int inSize, IntPtr outBuffer, int outSize, out int returned, IntPtr overlapped);
 }
 
-public enum CopyOutcome { Copied, Skipped, Failed }
+/// <summary>Quarantined: listed in backup.db (quarantine table), not copied (design 2026-11-27 section 4).</summary>
+public enum CopyOutcome { Copied, Skipped, Failed, Quarantined }
 
 public enum CopyFailure { None, SourceGone, SourceLocked, SourceUnreadable, AccessDenied, TargetGone, DiskFull, TargetError }
 
@@ -86,15 +99,20 @@ public sealed record CopyResult(CopyOutcome Outcome, CopyFailure Failure, string
 {
     /// <summary>The backup drive is full or gone: the run pauses and this file is copied again later (its row stays planned).</summary>
     public bool PausesRun => Failure is CopyFailure.TargetGone or CopyFailure.DiskFull;
+
+    public Q Quarantine { get; init; }
 }
 
 /// <summary>
 /// Copies one file into the backup (plan 2026-11-28 section 5.1): write name.partial, flush it to the drive, rename it,
 /// set its times and attributes, then commit its row. A source read error is retried <see cref="ReadRetries"/> times,
 /// then becomes a failed row and the run goes on; a full or unplugged drive stops at once (<see cref="CopyResult.PausesRun"/>).
-/// Cloud placeholders are never opened.
+/// Cloud placeholders are never opened. With <paramref name="quarantine"/>, programs, scripts, macro documents and disk
+/// images (by name, never opened) and files that start like a program (MZ, seen in the first bytes read) are not
+/// copied but returned as <see cref="CopyOutcome.Quarantined"/>. A sparse file stays sparse where the drive allows it.
 /// </summary>
-public sealed class Copier(ISourceReader source, IFileWriter writer, int bufferSize = FileHasher.BufferSize, Action<TimeSpan, CancellationToken>? wait = null)
+public sealed class Copier(ISourceReader source, IFileWriter writer, int bufferSize = FileHasher.BufferSize, Action<TimeSpan, CancellationToken>? wait = null,
+    bool quarantine = false)
 {
     public const int ReadRetries = 3;
     public const string PartialSuffix = ".partial";
@@ -114,19 +132,29 @@ public sealed class Copier(ISourceReader source, IFileWriter writer, int bufferS
         switch (r.Outcome)
         {
             case CopyOutcome.Copied: store.MarkCopied(entry.Id, r.HashXx3!, r.Size, entry.Times); break;
-            case CopyOutcome.Skipped: store.MarkSkipped(entry.Id, r.Reason!); break;
+            case CopyOutcome.Skipped or CopyOutcome.Quarantined: store.MarkSkipped(entry.Id, r.Reason!); break;
             case CopyOutcome.Failed when !r.PausesRun: store.MarkFailed(entry.Id, r.Reason!); break;
         }
         return r;
     }
 
-    /// <summary>False when <see cref="Copy"/> settles the entry without opening its source (a cloud placeholder).</summary>
-    public static bool Opens(BackupEntry entry) => (entry.Attrs & FileIdentity.RecallAttributes) == 0;
+    /// <summary>False when <see cref="Copy"/> settles the entry without opening its source (a cloud placeholder, a program by name).</summary>
+    public static bool Opens(BackupEntry entry, bool quarantine = false) =>
+        (entry.Attrs & FileIdentity.RecallAttributes) == 0 && !(quarantine && ByName(entry) != Q.None);
+
+    static Q ByName(BackupEntry e) => QuarantineRules.Classify(e.RelPath, []);
+
+    static CopyResult Quarantined(Q reason, int attempts) =>
+        new(CopyOutcome.Quarantined, CopyFailure.None, null, 0, QuarantinePrefix + QuarantineRules.Describe(reason), attempts) { Quarantine = reason };
+
+    public const string QuarantinePrefix = "Quarantine: ";
 
     public CopyResult Copy(BackupEntry entry, string finalPath, CancellationToken ct)
     {
-        if (!Opens(entry)) return new(CopyOutcome.Skipped, CopyFailure.None, null, 0, CloudOnly, 0);
+        if ((entry.Attrs & FileIdentity.RecallAttributes) != 0) return new(CopyOutcome.Skipped, CopyFailure.None, null, 0, CloudOnly, 0);
+        if (quarantine && ByName(entry) is var named and not Q.None) return Quarantined(named, 0);
         var partial = finalPath + PartialSuffix;
+        bool sparse = entry.Attrs.HasFlag(FileAttributes.SparseFile);
         var buffer = ArrayPool<byte>.Shared.Rent(bufferSize);
         try
         {
@@ -140,12 +168,19 @@ public sealed class Copier(ISourceReader source, IFileWriter writer, int bufferS
                     using (var src = OpenSource(entry.SourcePath))
                     using (var dst = writer.CreatePartial(partial))
                     {
-                        (hash, length) = FileHasher.CopyAndHash(new SourceGuard(src), dst, buffer, ct);
+                        bool keepSparse = sparse && writer.MakeSparse(dst);
+                        (hash, length) = FileHasher.CopyAndHash(new SourceGuard(src), dst, buffer, ct, keepSparse,
+                            quarantine ? first => QuarantineRules.Classify("", first) == Q.None : null);
                         writer.FlushToDisk(dst);
                     }
                     writer.Replace(partial, finalPath);
                     writer.SetTimesAndAttributes(finalPath, entry.Times, entry.Attrs & Kept);
                     return new(CopyOutcome.Copied, CopyFailure.None, hash, length, null, attempt);
+                }
+                catch (FileHasher.RejectedException)
+                {
+                    writer.Delete(partial);
+                    return Quarantined(Q.MzHeader, attempt);
                 }
                 catch (SourceFault f) when (f.InnerException is CloudOnlyFileException)
                 {

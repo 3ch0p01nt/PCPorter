@@ -110,12 +110,15 @@ public sealed class BackupSourceTests : IDisposable
             Assert.Equal(Path.Combine(drive.Root, "Users", "bob"), source.Roots[0].ReadPath);
             var r = new BackupRun(new BackupRunOptions { BackupFolder = backup, Roots = source.Roots, Source = source.Reader, RetryWait = (_, _) => { } }).Run();
             Assert.Null(r.Pause);
-            Assert.True(r.Copied > 5, $"copied {r.Copied}");
+            Assert.True(r.Copied >= 3, $"copied {r.Copied}");        // most of the base fixture is programs: quarantined
             Assert.Equal(0, r.Failed);
         }
 
         Assert.Equal(before, drive.Fingerprint());
-        Assert.True(File.Exists(Path.Combine(backup, MigrationIds.Files, "users", "Public", "a.bat")));
+        Assert.False(File.Exists(Path.Combine(backup, MigrationIds.Files, "users", "Public", "a.bat")));          // a script: quarantined
+        using var store = BackupStore.Open(BackupLayout.Db(backup));
+        Assert.Contains(store.Quarantine(), q => q.SourcePath.EndsWith(@"Public\a.bat") && q.Reason == "extension");
+        Assert.True(File.Exists(Path.Combine(backup, MigrationIds.Files, "users", "bob", "AppData", "Roaming", "Microsoft", "Windows", "Start Menu", "Programs", "PortaTool.lnk")));
         Assert.False(File.Exists(Path.Combine(backup, MigrationIds.Files, "users", "bob", "NTUSER.DAT")));
     }
 

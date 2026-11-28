@@ -29,6 +29,10 @@ public sealed class BackupRunOptions
     public IMetadataReader? Metadata { get; init; } = Win32MetadataReader.Instance;
     /// <summary>Read every copy back at the end (plan 4.1: on by default).</summary>
     public VerifyMode Verify { get; init; } = VerifyMode.Full;
+    /// <summary>Programs, scripts, macro documents, disk images and MZ-headed files are listed, not copied (hard rule 5).</summary>
+    public bool Quarantine { get; init; } = true;
+    /// <summary>Signature check for quarantined files (opt-in needs a valid signature). The app passes the offline Authenticode checker.</summary>
+    public Collectors.ISignatureChecker Signatures { get; init; } = new Collectors.NoSignatureChecker();
 }
 
 /// <summary>What a run did. <see cref="Pause"/>: it stopped for a reason the owner has to fix; the next run (or Continue) goes on.</summary>
@@ -119,7 +123,8 @@ public sealed class BackupRun(BackupRunOptions options)
                 Report(BackupPhase.Copying, force: true);
                 var watch = target is null ? null : new FreeSpaceWatch(options.Probe, target.Root, Estimate(target, jobs));
                 var current = store!;
-                var copier = new ParallelCopier(options.Source, options.Writer, options.Tuning, options.RetryWait, (job, r) => AfterEach(current, job, r, watch));
+                var copier = new ParallelCopier(options.Source, options.Writer, options.Tuning, options.RetryWait, (job, r) => AfterEach(current, job, r, watch),
+                    options.Quarantine);
                 var pass = copier.Run(store!, jobs, ct, () => options.Control.PauseRequested);
                 (copied, skipped, failed, bytes) = (copied + pass.Copied, skipped + pass.Skipped, failed + pass.Failed, bytes + pass.Bytes);
                 cancelled = pass.Cancelled;
@@ -161,6 +166,7 @@ public sealed class BackupRun(BackupRunOptions options)
     BackupPause? AfterEach(BackupStore store, CopyJob job, CopyResult r, FreeSpaceWatch? watch)
     {
         BackupPause? pause = r.Outcome == CopyOutcome.Copied ? WriteSidecar(store, job.Entry) : null;
+        if (r.Outcome == CopyOutcome.Quarantined) RecordQuarantine(store, job.Entry, r.Quarantine);
         lock (_gate)
         {
             _eta?.FileDone(job.Entry.Size);
@@ -173,6 +179,21 @@ public sealed class BackupRun(BackupRunOptions options)
         }
         Report(BackupPhase.Copying);
         return pause;
+    }
+
+    /// <summary>A quarantine row: where it was, its SHA-256 (read from the old PC) and its signature, for the review on the new PC.</summary>
+    void RecordQuarantine(BackupStore store, BackupEntry e, Quarantine.QuarantineReason reason)
+    {
+        string sha = "unreadable";
+        try
+        {
+            using var s = options.Source.OpenRead(e.SourcePath);
+            sha = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(s));
+        }
+        catch (Exception x) when (x is IOException or UnauthorizedAccessException) { }
+        var signature = options.Signatures.Check(e.SourcePath);
+        store.AddQuarantine(new QuarantineRow(e.SourcePath, e.Size, sha, Quarantine.QuarantineRules.Code(reason),
+            signature.Status.ToString().ToLowerInvariant(), signature.Signer, false));
     }
 
     /// <summary>
