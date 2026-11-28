@@ -14,10 +14,20 @@ sealed class MemorySource : ISourceReader
     public byte[] this[string path] { get => _files[path]; set => _files[path] = value; }
     public IEnumerable<string> Paths => _files.Keys.Order(StringComparer.Ordinal);
 
+    int _inFlight, _peak;
+    /// <summary>The most opens that were in progress at the same time.</summary>
+    public int PeakOpens => Volatile.Read(ref _peak);
+
     public Stream OpenRead(string path)
     {
         _opened.Enqueue(path);
-        if (OpenDelay > TimeSpan.Zero) Thread.Sleep(OpenDelay);
+        if (OpenDelay > TimeSpan.Zero)
+        {
+            int now = Interlocked.Increment(ref _inFlight);
+            for (int seen = Volatile.Read(ref _peak); now > seen && Interlocked.CompareExchange(ref _peak, now, seen) != seen; seen = Volatile.Read(ref _peak)) { }
+            Thread.Sleep(OpenDelay);
+            Interlocked.Decrement(ref _inFlight);
+        }
         if (Faults.TryGetValue(path, out var e)) throw e;
         return _files.TryGetValue(path, out var data) ? new MemoryStream(data, writable: false) : throw new FileNotFoundException(path);
     }

@@ -62,6 +62,23 @@ public sealed class ParallelCopierTests : IDisposable
         .ToDictionary(f => Path.GetFileName(f), f => FileHasher.HashFile(f) + " " + File.GetLastWriteTimeUtc(f).Ticks);
 
     [Fact]
+    public void Readers_overlap_slow_opens_and_one_reader_never_does()
+    {
+        // Not a timing: how many opens are in flight at once (each open takes 25 ms, like a slow disk).
+        int Peak(CopyTuning tuning, string name)
+        {
+            var source = new MemorySource { OpenDelay = TimeSpan.FromMilliseconds(25) };
+            for (int i = 0; i < 40; i++) source[$@"C:\old\s{i:D2}.txt"] = MemorySource.Bytes(500, i);
+            Run(name, source, tuning, out var store).Copied.ToString();
+            store.Dispose();
+            return source.PeakOpens;
+        }
+        Assert.Equal(1, Peak(CopyTuning.Default with { Readers = 1, SmallWriters = 1 }, "one"));
+        Assert.InRange(Peak(CopyTuning.Default, "four"), 2, 4);
+    }
+
+    [Fact]
+    [Trait("Category", "Live")]
     public void Several_readers_are_faster_than_one_when_opening_is_slow()
     {
         // Relative, not absolute: each open takes 25 ms (a slow disk). Four readers overlap the waits; one cannot.

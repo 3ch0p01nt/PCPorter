@@ -4,7 +4,7 @@ using PCPorter.Migration.Rules;
 namespace PCPorter.Migration.Backup;
 
 /// <summary>What a backup run needs. Everything with a default is a seam for tests.</summary>
-public sealed class BackupRunOptions
+public sealed record BackupRunOptions
 {
     /// <summary>The backup folder (the case folder on the backup drive); backup.db lives in it.</summary>
     public required string BackupFolder { get; init; }
