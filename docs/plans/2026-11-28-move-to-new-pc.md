@@ -129,7 +129,8 @@ old drive too. Live-only items (DPAPI) show as checklist entries.
 ## 5. Backup engine
 ### 5.1 Pipeline
 Enumerate (`FindFirstFileEx` large fetch, links never followed, placeholders recognised by attribute) -> plan rows in
-`backup.db` -> copy with N readers and M writers (chosen by spike 0.10) -> each file `name.partial`, flush, rename,
+`backup.db` -> copy with N readers and M writers (chosen by spike 0.10; quarantine screened in the copier: by name
+before opening, MZ on the first bytes) -> each file `name.partial`, flush, rename,
 commit row (size, mtime, xxHash3) -> timestamps and attributes last -> items' `Backup` (apps, settings, secrets) ->
 verify -> Backup.html, HOW-TO-RESTORE.txt, winget import file. Resume skips committed rows whose size and mtime are
 unchanged; a top-up run is the same mechanism.
@@ -158,8 +159,9 @@ Every row has a test against the real smoke VHDs.
 - Dead drive: `VolumeSafety` (hibernated/dirty -> refuse with the fix); BitLocker locked -> "unlock it in File Explorer
   first" with the recovery-key link.
 - Battery: warn on battery below 50%.
-- OneDrive folder backup / Windows Backup on the old PC: say what syncs by itself after signing in, skip
-  placeholders, copy local-only files.
+- OneDrive folder backup / Windows Backup on the old PC: say what syncs by itself after signing in; cloud-synced
+  folders are skipped by default (an exclude category the owner can untick; placeholders are never opened either way).
+- VSS not available (not elevated, or the snapshot fails): read live with a note; locked files become failed rows.
 - **Snapshots per volume:** VSS only for NTFS/ReFS source volumes; exFAT/FAT internal drives are copied live and locked
   files recorded as failed rows (Retry).
 - **Cloud placeholders are never opened:** detected by attribute (RECALL_ON_DATA_ACCESS, RECALL_ON_OPEN, OFFLINE); any
