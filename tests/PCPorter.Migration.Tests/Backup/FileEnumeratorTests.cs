@@ -282,6 +282,7 @@ public sealed class FileEnumeratorTests : IDisposable
         public string? LinkTarget(string path) => Targets.GetValueOrDefault(path);
         public string? HardLinkKey(string path) => LinkKeys.GetValueOrDefault(path);
         public long? Allocated(string path) => null;
+        public FileTimes? FolderTimes(string folder) => null;
         public System.Collections.IEnumerator GetEnumerator() => _folders.GetEnumerator();
     }
 }

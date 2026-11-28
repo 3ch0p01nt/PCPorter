@@ -43,7 +43,8 @@ public sealed class FileEnumerator(IFileTree tree, ExcludeRules excludes, SpaceE
                 error = e is UnauthorizedAccessException ? "Windows refused access to this folder; its files were not backed up." : $"This folder could not be read: {e.Message}";
             }
             if (folder.Self is { } self)
-                yield return Row(folder.Secret, folder.RelPath, folder.StoredPath, folder.NameNote, folder.ReadPath, EntryKind.Dir, self) with
+                yield return Row(folder.Secret, folder.RelPath, folder.StoredPath, folder.NameNote, folder.ReadPath, EntryKind.Dir,
+                    tree.FolderTimes(folder.ReadPath) is { } own ? self with { Times = own } : self) with
                 {
                     Status = error is null ? EntryStatus.Planned : EntryStatus.Failed, Error = error,
                 };

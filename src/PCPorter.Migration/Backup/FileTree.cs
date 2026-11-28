@@ -26,6 +26,11 @@ public interface IFileTree
     string? HardLinkKey(string path);
     /// <summary>The bytes a sparse file really takes on the old PC, or null.</summary>
     long? Allocated(string path);
+    /// <summary>
+    /// A folder's own times, or null. A listing reports folder times from the parent's index, which NTFS updates late
+    /// (a file just written in it is not reflected yet).
+    /// </summary>
+    FileTimes? FolderTimes(string folder);
 }
 
 /// <summary>
@@ -85,6 +90,14 @@ public sealed class Win32FileTree : IFileTree
         using var h = OpenMetadata(path);
         if (h is null || !GetFileInformationByHandle(h, out var info) || info.NumberOfLinks < 2) return null;
         return $"{info.VolumeSerialNumber:x8}-{info.FileIndexHigh:x8}{info.FileIndexLow:x8}";
+    }
+
+    public FileTimes? FolderTimes(string folder)
+    {
+        using var h = OpenMetadata(folder);
+        if (h is null || !GetFileInformationByHandle(h, out var i)) return null;
+        return new FileTimes(Time(new FILETIME { Low = i.CreationLow, High = i.CreationHigh }), Time(new FILETIME { Low = i.LastWriteLow, High = i.LastWriteHigh }),
+            Time(new FILETIME { Low = i.LastAccessLow, High = i.LastAccessHigh }));
     }
 
     public long? Allocated(string path)

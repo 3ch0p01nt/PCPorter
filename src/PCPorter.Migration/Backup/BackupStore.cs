@@ -181,13 +181,15 @@ public sealed class BackupStore : IDisposable
                 VALUES ($item, $rel, $stored, $note, $src, $kind, $size, $ct, $mt, $at, $attrs, $link, $group, $side, $status, $error)
                 ON CONFLICT(item_id, rel_path) DO UPDATE SET
                   status = CASE WHEN entries.status = 'copied' AND entries.size = excluded.size AND entries.mtime_utc = excluded.mtime_utc
-                           THEN 'copied' ELSE excluded.status END,
+                             AND entries.stored_path IS excluded.stored_path THEN 'copied' ELSE excluded.status END,
                   hash_xx3 = CASE WHEN entries.status = 'copied' AND entries.size = excluded.size AND entries.mtime_utc = excluded.mtime_utc
-                             THEN entries.hash_xx3 ELSE NULL END,
+                               AND entries.stored_path IS excluded.stored_path THEN entries.hash_xx3 ELSE NULL END,
+                  has_sidecar = CASE WHEN entries.status = 'copied' AND entries.size = excluded.size AND entries.mtime_utc = excluded.mtime_utc
+                                  AND entries.stored_path IS excluded.stored_path THEN entries.has_sidecar ELSE excluded.has_sidecar END,
                   error = excluded.error, stored_path = excluded.stored_path, name_note = excluded.name_note, source_path = excluded.source_path,
                   kind = excluded.kind, size = excluded.size, ctime_utc = excluded.ctime_utc, mtime_utc = excluded.mtime_utc,
                   atime_utc = excluded.atime_utc, attrs = excluded.attrs, link_target = excluded.link_target,
-                  hardlink_group = excluded.hardlink_group, has_sidecar = excluded.has_sidecar
+                  hardlink_group = excluded.hardlink_group
                 """;
             var p = new Dictionary<string, SqliteParameter>();
             foreach (var name in new[] { "$item", "$rel", "$stored", "$note", "$src", "$kind", "$size", "$ct", "$mt", "$at", "$attrs", "$link", "$group", "$side", "$status", "$error" })
@@ -206,9 +208,17 @@ public sealed class BackupStore : IDisposable
     }
 
     /// <summary>Records a committed copy (batched: see <see cref="Flush"/>). Size and times are what was copied.</summary>
-    public void MarkCopied(long id, string hashXx3, long size, FileTimes times) =>
-        Batched("UPDATE entries SET status = 'copied', hash_xx3 = $h, size = $s, ctime_utc = $ct, mtime_utc = $mt, atime_utc = $at, error = NULL WHERE id = $id",
-            ("$h", hashXx3), ("$s", size), ("$ct", Ticks(times.CreatedUtc)), ("$mt", Ticks(times.ModifiedUtc)), ("$at", Ticks(times.AccessedUtc)), ("$id", id));
+    /// <param name="hasSidecar">Its ACL or alternate streams were saved under meta\.</param>
+    public void MarkCopied(long id, string hashXx3, long size, FileTimes times, bool hasSidecar = false) =>
+        Batched("UPDATE entries SET status = 'copied', hash_xx3 = $h, size = $s, ctime_utc = $ct, mtime_utc = $mt, atime_utc = $at, error = NULL, has_sidecar = $sc WHERE id = $id",
+            ("$h", hashXx3), ("$s", size), ("$ct", Ticks(times.CreatedUtc)), ("$mt", Ticks(times.ModifiedUtc)), ("$at", Ticks(times.AccessedUtc)), ("$sc", hasSidecar), ("$id", id));
+
+    /// <summary>Puts a row back to be copied again (its copy failed a re-check); <paramref name="why"/> is kept until it is copied.</summary>
+    public void MarkPlanned(long id, string why) =>
+        Batched("UPDATE entries SET status = 'planned', hash_xx3 = NULL, error = $e WHERE id = $id", ("$e", why), ("$id", id));
+
+    public void SetSidecar(long id, bool hasSidecar) =>
+        Batched("UPDATE entries SET has_sidecar = $sc WHERE id = $id", ("$sc", hasSidecar), ("$id", id));
 
     public void MarkFailed(long id, string error) =>
         Batched("UPDATE entries SET status = 'failed', hash_xx3 = NULL, error = $e WHERE id = $id", ("$e", error), ("$id", id));

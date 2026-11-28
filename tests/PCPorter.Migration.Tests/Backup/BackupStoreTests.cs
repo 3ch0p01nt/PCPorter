@@ -116,6 +116,35 @@ public sealed class BackupStoreTests : IDisposable
     }
 
     [Fact]
+    public void A_copied_file_whose_stored_name_changed_is_copied_again()
+    {
+        // A new sibling can move a mapped name ("README (2).md"): the copy made last time sits under the old name.
+        using var store = BackupStore.Open(DbPath);
+        store.UpsertPlanned([File("a.md") with { StoredPath = "a (2).md" }, File("b.md")]);
+        foreach (var e in store.Entries()) store.MarkCopied(e.Id, "00000000000000aa", 10, Times);
+        store.Flush();
+        store.UpsertPlanned([File("a.md") with { StoredPath = "a (3).md" }, File("b.md")]);
+        var rows = store.Entries().ToDictionary(e => e.RelPath);
+        Assert.Equal((EntryStatus.Planned, "a (3).md"), (rows["a.md"].Status, rows["a.md"].StoredPath));
+        Assert.Equal(EntryStatus.Copied, rows["b.md"].Status);
+    }
+
+    [Fact]
+    public void A_row_can_be_planned_again_and_its_sidecar_recorded()
+    {
+        using var store = BackupStore.Open(DbPath);
+        store.UpsertPlanned([File("a.txt")]);
+        var id = store.Entries().Single().Id;
+        store.MarkCopied(id, "00000000000000aa", 10, Times, hasSidecar: true);
+        store.Flush();
+        Assert.True(store.Entries().Single().HasSidecar);
+        store.MarkPlanned(id, "The copy did not match when it was checked again.");
+        store.Flush();
+        var row = store.Entries().Single();
+        Assert.Equal((EntryStatus.Planned, null, "The copy did not match when it was checked again."), (row.Status, row.HashXx3, row.Error));
+    }
+
+    [Fact]
     public void Copy_results_are_committed_in_batches_of_500_rows()
     {
         using var store = BackupStore.Open(DbPath, new ManualTime());
