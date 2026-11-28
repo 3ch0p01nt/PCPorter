@@ -118,7 +118,7 @@ public sealed class BackupRunProgressTests : IDisposable
         }).Run();
 
         var phases = progress.Seen.Select(p => p.Phase).Distinct().ToList();
-        Assert.Equal([BackupPhase.Planning, BackupPhase.Copying, BackupPhase.Finishing, BackupPhase.Done], phases);
+        Assert.Equal([BackupPhase.Planning, BackupPhase.Copying, BackupPhase.Finishing, BackupPhase.Verifying, BackupPhase.Done], phases);
         var done = progress.Seen[^1];
         Assert.Equal((12, 12, Enumerable.Range(0, 12).Sum(i => 100L + i)), (done.FilesDone, done.FilesTotal, done.BytesTotal));
         Assert.Equal(done.BytesTotal, done.BytesDone);

@@ -27,6 +27,8 @@ public sealed class BackupRunOptions
     public Func<uint, uint>? ExecutionState { get; init; }
     /// <summary>Reads ACLs and alternate streams for the sidecars; null: no sidecars.</summary>
     public IMetadataReader? Metadata { get; init; } = Win32MetadataReader.Instance;
+    /// <summary>Read every copy back at the end (plan 4.1: on by default).</summary>
+    public VerifyMode Verify { get; init; } = VerifyMode.Full;
 }
 
 /// <summary>What a run did. <see cref="Pause"/>: it stopped for a reason the owner has to fix; the next run (or Continue) goes on.</summary>
@@ -35,6 +37,8 @@ public sealed record BackupRunResult(int Planned, int Copied, int Skipped, int F
     /// <summary>Rows copied before an unplug whose copy did not match when checked again (copied again).</summary>
     public int Reverified { get; init; }
     public int ReverifyMismatches { get; init; }
+    /// <summary>The read-back check at the end; null when the run did not get that far (paused, cancelled).</summary>
+    public VerifyResult? Verify { get; init; }
 }
 
 /// <summary>
@@ -128,13 +132,17 @@ public sealed class BackupRun(BackupRunOptions options)
                 (reverified, mismatches) = (reverified + check.Checked, mismatches + check.Mismatches);
                 pause = null;
             }
+            VerifyResult? verify = null;
             if (pause is null && !cancelled)
             {
                 Report(BackupPhase.Finishing, force: true);
                 FinishFolders(store!);
+                Report(BackupPhase.Verifying, force: true);
+                try { verify = BackupVerifier.Verify(store!, options.BackupFolder, options.Verify, ct); }
+                catch (OperationCanceledException) { cancelled = true; }
             }
             return new BackupRunResult(planned, copied, skipped, failed, bytes, partials, gone, pause, cancelled)
-                { Reverified = reverified, ReverifyMismatches = mismatches };
+                { Reverified = reverified, ReverifyMismatches = mismatches, Verify = verify };
         }
         finally { Close(ref store); }
     }

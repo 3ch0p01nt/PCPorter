@@ -2,9 +2,47 @@ using PCPorter.Core.IO;
 
 namespace PCPorter.Migration.Backup;
 
-/// <summary>Reads copies back from the backup drive and compares them with their rows.</summary>
+public enum VerifyMode { None, Quick, Full }
+
+public sealed record VerifyProblem(string RelPath, string Why);
+
+public sealed record VerifyResult(VerifyMode Mode, int Checked, IReadOnlyList<VerifyProblem> Problems)
+{
+    public bool Ok => Problems.Count == 0;
+}
+
+/// <summary>
+/// Reads copies back from the backup drive and compares them with their rows (plan 4.1 step 6): quick compares sizes,
+/// full re-reads every copy and compares its xxHash3. A copy that does not match becomes a failed row with the reason,
+/// so Retry (a top-up) copies it again.
+/// </summary>
 public static class BackupVerifier
 {
+    public const string FailedPrefix = "Verify: ";
+
+    public static VerifyResult Verify(BackupStore store, string backupFolder, VerifyMode mode, CancellationToken ct = default, Action<int, int>? progress = null)
+    {
+        if (mode == VerifyMode.None) return new(mode, 0, []);
+        var rows = store.Entries(status: EntryStatus.Copied).Where(e => e.Kind == EntryKind.File).ToList();
+        var problems = new List<VerifyProblem>();
+        for (int i = 0; i < rows.Count; i++)
+        {
+            ct.ThrowIfCancellationRequested();
+            var row = rows[i];
+            var why = Check(BackupLayout.PathOf(backupFolder, row), row, mode == VerifyMode.Full, ct);
+            if (why is null && row.HasSidecar && !File.Exists(LongPath.Prefix(Path.GetFullPath(Sidecars.PathOf(backupFolder, row)))))
+                why = "Its permissions and extra data (sidecar) are missing from the backup drive.";
+            if (why is not null)
+            {
+                problems.Add(new VerifyProblem(row.RelPath, why));
+                store.MarkFailed(row.Id, FailedPrefix + why);
+            }
+            progress?.Invoke(i + 1, rows.Count);
+        }
+        store.Flush();
+        return new(mode, rows.Count, problems);
+    }
+
     /// <summary>Null when the copy at <paramref name="path"/> matches <paramref name="row"/>; otherwise what is wrong.</summary>
     /// <param name="full">Re-hash the content (else: the size only).</param>
     public static string? Check(string path, BackupEntry row, bool full, CancellationToken ct = default)
