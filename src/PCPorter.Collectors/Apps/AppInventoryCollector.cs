@@ -5,7 +5,8 @@ using PCPorter.Collectors.Sources;
 namespace PCPorter.Collectors.Apps;
 
 /// <summary>What the app collector reads besides the registry (all on by default).</summary>
-public sealed record AppInventoryOptions(bool Games = true, bool PackageManagers = true, bool StoreApps = true, bool Portable = true, bool Winget = true)
+/// <param name="WingetExport">False: winget itself is never started (catalog files only).</param>
+public sealed record AppInventoryOptions(bool Games = true, bool PackageManagers = true, bool StoreApps = true, bool Portable = true, bool Winget = true, bool WingetExport = true)
 {
     public static readonly AppInventoryOptions RegistryOnly = new(false, false, false, false, false);
 }
@@ -65,7 +66,7 @@ public sealed partial class AppInventoryCollector(AppInventoryOptions? options =
             apps.AddRange(portable);
             if (portable.Count > 0) notes.Add($"{portable.Count} portable app(s) found: copy their folders to the new PC.");
         });
-        if (_options.Winget) Step("Matching apps to winget packages", () => WingetMatcher.Apply(context, apps, notes, ct));
+        if (_options.Winget) Step("Matching apps to winget packages", () => WingetMatcher.Apply(context, apps, notes, ct, _options.WingetExport));
         MakeKeysUnique(apps);
 
         var status = ct.IsCancellationRequested ? CollectorStatus.Cancelled : partial ? CollectorStatus.Partial : CollectorStatus.Ok;

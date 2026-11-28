@@ -23,7 +23,8 @@ public static class WingetMatcher
     /// Elevated or offline: winget's catalog file only (nothing is started). Live and not elevated: <c>winget export</c>
     /// first, then the catalog fills the gaps when it can be read. Apps left unmatched get MatchMethod "None".
     /// </summary>
-    public static void Apply(CollectorContext ctx, List<InstalledApp> apps, IList<string> notes, CancellationToken ct)
+    /// <param name="allowExport">False: never start winget, even live and not elevated (the move backup: plan 7.2).</param>
+    public static void Apply(CollectorContext ctx, List<InstalledApp> apps, IList<string> notes, CancellationToken ct, bool allowExport = true)
     {
         bool elevated = AppInfo.IsElevated;
         // 1. winget's own records of what it installed (per user; also works offline): exact, so they go first.
@@ -34,11 +35,12 @@ public static class WingetMatcher
         // winget export describes the account it runs as; when that is not the one signed in to Windows (started with
         // another account's password) it would list the wrong person's apps, so only the catalog is used.
         bool otherAccount = InteractiveUser.Current.Differ;
-        if (ctx.Source.IsLive && !elevated && !otherAccount) RunExport(ctx, apps, notes, ct);
+        bool export = allowExport && ctx.Source.IsLive && !elevated && !otherAccount;
+        if (export) RunExport(ctx, apps, notes, ct);
         ct.ThrowIfCancellationRequested();
         using (var index = WingetIndex.Open(ctx.Source, out var why))
         {
-            if (index is null) { if (!ctx.Source.IsLive || elevated || otherAccount) notes.Add(why!); }
+            if (index is null) { if (!export) notes.Add(why!); }
             else notes.Add($"winget catalog: {index.Match(apps)} app(s) matched from {index.PackageCount:N0} known packages.");
         }
         for (int i = 0; i < apps.Count; i++)

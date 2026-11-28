@@ -1,0 +1,195 @@
+{
+  "apps": [
+    {
+      "name": "7-Zip 26.06 (x64 edition)",
+      "version": "26.06",
+      "publisher": "Igor Pavlov",
+      "scope": "Machine",
+      "kind": "win32",
+      "plan": "winget",
+      "selected": true,
+      "winget": {
+        "id": "7zip.7zip",
+        "source": "winget",
+        "reliable": true,
+        "method": "ProductCode"
+      },
+      "userOnly": false,
+      "source": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{23170F69-40C1-2701-1604-000001000000}"
+    },
+    {
+      "name": "Contoso Compatibility Fix",
+      "scope": "Machine",
+      "kind": "win32",
+      "plan": "skip",
+      "selected": false,
+      "reason": "Part of Windows or of another app.",
+      "userOnly": false,
+      "source": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{0D1B2C3D-1111-2222-3333-444455556666}.sdb"
+    },
+    {
+      "name": "Contoso Updater 7",
+      "version": "7.0",
+      "publisher": "Contoso",
+      "scope": "Machine",
+      "kind": "win32",
+      "plan": "winget",
+      "selected": true,
+      "winget": {
+        "id": "Contoso.Updater",
+        "source": "winget",
+        "reliable": true,
+        "method": "ProductCode"
+      },
+      "userOnly": false,
+      "source": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{11111111-2222-3333-4444-555555555555}"
+    },
+    {
+      "name": "Family Photos",
+      "version": "1.0",
+      "publisher": "Small Shop",
+      "scope": "Machine",
+      "kind": "win32",
+      "plan": "winget",
+      "selected": true,
+      "winget": {
+        "id": "SmallShop.FamilyPhotos",
+        "source": "winget",
+        "reliable": true,
+        "method": "InstalledByWinget"
+      },
+      "userOnly": false,
+      "source": "HKLM\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\FamilyPhotos"
+    },
+    {
+      "name": "Family Photos",
+      "version": "2.0",
+      "publisher": "Small Shop",
+      "scope": "Machine",
+      "kind": "win32",
+      "plan": "winget",
+      "selected": true,
+      "winget": {
+        "id": "SmallShop.FamilyPhotos",
+        "source": "winget",
+        "reliable": true,
+        "method": "InstalledByWinget"
+      },
+      "userOnly": false,
+      "source": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\FamilyPhotos_2"
+    },
+    {
+      "name": "Family Photos",
+      "version": "3.0",
+      "publisher": "Small Shop",
+      "scope": "Machine",
+      "kind": "win32",
+      "plan": "winget",
+      "selected": true,
+      "winget": {
+        "id": "SmallShop.FamilyPhotos",
+        "source": "winget",
+        "reliable": true,
+        "method": "InstalledByWinget"
+      },
+      "userOnly": false,
+      "source": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\FamilyPhotos"
+    },
+    {
+      "name": "IDA Freeware 8.4",
+      "version": "8.4",
+      "publisher": "Hex-Rays SA",
+      "scope": "Machine",
+      "kind": "win32",
+      "plan": "winget",
+      "selected": true,
+      "winget": {
+        "id": "Hex-Rays.IDA.Free",
+        "source": "winget",
+        "reliable": true,
+        "method": "ProductCode"
+      },
+      "userOnly": false,
+      "source": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\IDA Freeware 8.4"
+    },
+    {
+      "name": "jq",
+      "version": "1.8",
+      "publisher": "jqlang",
+      "scope": "Machine",
+      "kind": "win32",
+      "plan": "winget",
+      "selected": true,
+      "reason": "Matched by name: probably this winget package.",
+      "winget": {
+        "id": "jqlang.jq",
+        "source": "winget",
+        "reliable": false,
+        "method": "NameMatch"
+      },
+      "userOnly": false,
+      "source": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\jq_is1"
+    },
+    {
+      "name": "PortaTool",
+      "scope": "User:bob",
+      "kind": "portable",
+      "plan": "checklist",
+      "selected": false,
+      "reason": "A portable app: its folder is in the backup; programs are not copied, so download it again.",
+      "userOnly": false,
+      "source": "lnk:C:\\Tools\\PortaTool\\porta.exe"
+    },
+    {
+      "name": "PyCharm Community Edition 2025.1",
+      "version": "251.1",
+      "publisher": "JetBrains s.r.o.",
+      "scope": "Machine",
+      "kind": "win32",
+      "plan": "winget",
+      "selected": true,
+      "reason": "Matched by name: probably this winget package.",
+      "winget": {
+        "id": "JetBrains.PyCharm.Community",
+        "source": "winget",
+        "reliable": false,
+        "method": "NameMatch"
+      },
+      "userOnly": false,
+      "source": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\PyCharm CE"
+    },
+    {
+      "name": "Python 3.12.4 (64-bit)",
+      "version": "3.12.4",
+      "publisher": "Python Software Foundation",
+      "scope": "Machine",
+      "kind": "win32",
+      "plan": "winget",
+      "selected": true,
+      "reason": "Matched by name: probably this winget package.",
+      "winget": {
+        "id": "Python.Python.3.12",
+        "source": "winget",
+        "reliable": false,
+        "method": "NameMatch"
+      },
+      "userOnly": false,
+      "source": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Python 3.12"
+    },
+    {
+      "name": "Tool",
+      "version": "1.0",
+      "publisher": "Acme",
+      "scope": "Machine",
+      "kind": "win32",
+      "plan": "vendor",
+      "selected": false,
+      "reason": "Not in winget: download it from the maker.",
+      "userOnly": false,
+      "source": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\AcmeTool"
+    }
+  ],
+  "notes": [
+    "3 app(s) were matched to winget by name only; they are marked \"probably\" and left out of the import file."
+  ]
+}
