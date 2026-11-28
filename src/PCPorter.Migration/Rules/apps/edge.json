@@ -1,0 +1,9 @@
+{
+  "format": 1,
+  "id": "edge",
+  "name": "Microsoft Edge",
+  "processes": ["msedge.exe"],
+  "skip": [
+    { "path": "%LocalAppData%\\Microsoft\\Edge\\User Data", "reason": "Edge profiles are moved by the browser step (bookmarks, extension list); saved passwords only work on the old PC." }
+  ]
+}

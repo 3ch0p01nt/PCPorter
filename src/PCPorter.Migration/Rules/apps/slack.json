@@ -1,0 +1,9 @@
+{
+  "format": 1,
+  "id": "slack",
+  "name": "Slack",
+  "processes": ["slack.exe"],
+  "skip": [
+    { "path": "%AppData%\\Slack", "reason": "Slack's sign-in is locked to the old PC's Windows account and the rest is cache. Sign in again on the new PC." }
+  ]
+}

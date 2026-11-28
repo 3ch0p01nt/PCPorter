@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "id": "firefox",
+  "name": "Mozilla Firefox",
+  "processes": ["firefox.exe"],
+  "skip": [
+    { "path": "%AppData%\\Mozilla\\Firefox", "reason": "Firefox profiles are moved by the browser step (bookmarks, extension list), not copied as files." },
+    { "path": "%LocalAppData%\\Mozilla\\Firefox", "reason": "Firefox's cache; it is rebuilt on the new PC." }
+  ]
+}

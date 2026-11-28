@@ -1,0 +1,8 @@
+{
+  "format": 1,
+  "id": "notepad-plus-plus",
+  "name": "Notepad++",
+  "processes": ["notepad++.exe"],
+  "restoreAfterInstall": true,
+  "files": ["%AppData%\\Notepad++"]
+}

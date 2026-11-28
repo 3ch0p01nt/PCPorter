@@ -1,0 +1,8 @@
+{
+  "format": 1,
+  "id": "sticky-notes",
+  "name": "Sticky Notes",
+  "processes": ["Microsoft.Notes.exe"],
+  "restoreAfterInstall": true,
+  "files": ["%LocalAppData%\\Packages\\Microsoft.MicrosoftStickyNotes_8wekyb3d8bbwe\\LocalState"]
+}

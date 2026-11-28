@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "id": "vscode",
+  "name": "Visual Studio Code",
+  "processes": ["Code.exe"],
+  "restoreAfterInstall": true,
+  "files": [
+    "%AppData%\\Code\\User\\settings.json",
+    "%AppData%\\Code\\User\\keybindings.json",
+    "%AppData%\\Code\\User\\snippets"
+  ],
+  "skip": [
+    { "path": "%AppData%\\Code\\Cache", "reason": "VS Code's cache; it is rebuilt." },
+    { "path": "%AppData%\\Code\\CachedData", "reason": "VS Code's cache; it is rebuilt." },
+    { "path": "%AppData%\\Code\\CachedExtensionVSIXs", "reason": "VS Code's cache; it is rebuilt." },
+    { "path": "%AppData%\\Code\\Code Cache", "reason": "VS Code's cache; it is rebuilt." },
+    { "path": "%AppData%\\Code\\GPUCache", "reason": "VS Code's cache; it is rebuilt." },
+    { "path": "%AppData%\\Code\\logs", "reason": "VS Code's logs." }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "format": 1,
+  "id": "discord",
+  "name": "Discord",
+  "processes": ["Discord.exe"],
+  "skip": [
+    { "path": "%AppData%\\discord", "reason": "Discord's sign-in is locked to the old PC's Windows account and the rest is cache. Sign in again on the new PC." }
+  ]
+}

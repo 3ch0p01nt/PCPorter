@@ -1,0 +1,9 @@
+{
+  "format": 1,
+  "id": "chrome",
+  "name": "Google Chrome",
+  "processes": ["chrome.exe"],
+  "skip": [
+    { "path": "%LocalAppData%\\Google\\Chrome\\User Data", "reason": "Chrome profiles are moved by the browser step (bookmarks, extension list); saved passwords only work on the old PC." }
+  ]
+}

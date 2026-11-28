@@ -1,0 +1,9 @@
+{
+  "format": 1,
+  "id": "teams-classic",
+  "name": "Microsoft Teams (classic)",
+  "processes": ["Teams.exe"],
+  "skip": [
+    { "path": "%AppData%\\Microsoft\\Teams", "reason": "Teams keeps its data in the cloud; this folder is cache and a sign-in locked to the old PC." }
+  ]
+}

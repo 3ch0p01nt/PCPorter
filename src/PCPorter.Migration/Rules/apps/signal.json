@@ -1,0 +1,9 @@
+{
+  "format": 1,
+  "id": "signal",
+  "name": "Signal",
+  "processes": ["Signal.exe"],
+  "skip": [
+    { "path": "%AppData%\\Signal", "reason": "Signal's message key is locked to the old PC's Windows account. Link the new PC from your phone instead." }
+  ]
+}
