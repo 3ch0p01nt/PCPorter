@@ -160,6 +160,9 @@ public static class SourcePaths
     }
 }
 
+/// <summary>A file whose content is in the cloud (OneDrive and other cloud placeholders): it is never downloaded to be read.</summary>
+public sealed class CloudOnlyFileException(string path) : IOException($"{Path.GetFileName(path)} is a cloud-only file; it was not downloaded.");
+
 /// <summary>
 /// Opens and enumerates files strictly inside a source's read root. Inside <see cref="Confine"/>, a path is used only
 /// when it is under the root, no folder or file on the way is a junction/symlink/mount point (checked WITHOUT following
@@ -275,7 +278,39 @@ public static class SourceFiles
     /// <summary>Opens a file for reading. Inside <see cref="Confine"/>, links and anything outside the root are refused BEFORE opening.</summary>
     /// <exception cref="UnauthorizedAccessException">The path leads outside the drive being scanned.</exception>
     /// <exception cref="FileNotFoundException">The path does not exist.</exception>
-    public static FileStream OpenRead(string path)
+    public static FileStream OpenRead(string path) =>
+        Open(path, p => new FileStream(p, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
+
+    /// <summary>
+    /// <see cref="OpenRead"/> for backup copies: the same checks, but the file is opened with FILE_FLAG_OPEN_NO_RECALL
+    /// (a cloud placeholder is never downloaded), backup semantics (an administrator with SeBackupPrivilege enabled reads
+    /// any file) and the \\?\ form (long paths, names with trailing dots). A file that turns out to be a cloud
+    /// placeholder is refused after the open, before any byte is read.
+    /// </summary>
+    /// <exception cref="CloudOnlyFileException">The file's content is in the cloud, not on the drive.</exception>
+    public static FileStream OpenReadNoRecall(string path) => Open(path, p =>
+    {
+        const uint GenericRead = 0x80000000, ShareAll = 7, OpenExisting = 3;
+        const uint BackupSemantics = 0x02000000, SequentialScan = 0x08000000, OpenNoRecall = 0x00100000;
+        // Not normalised (that would drop trailing dots and spaces from names): callers give full, clean paths.
+        var handle = CreateFile(LongPath.Prefix(Path.IsPathFullyQualified(p) ? p : Path.GetFullPath(p)), GenericRead, ShareAll, IntPtr.Zero, OpenExisting,
+            BackupSemantics | SequentialScan | OpenNoRecall, IntPtr.Zero);
+        if (handle.IsInvalid)
+        {
+            int error = System.Runtime.InteropServices.Marshal.GetLastPInvokeError();
+            handle.Dispose();
+            throw System.Runtime.InteropServices.Marshal.GetExceptionForHR(unchecked((int)0x80070000) | error)
+                  ?? new IOException($"{Path.GetFileName(p)} could not be opened (error {error}).");
+        }
+        if (FileIdentity.Attributes(handle) is not { } attributes || (attributes & FileIdentity.RecallAttributes) != 0)
+        {
+            handle.Dispose();
+            throw new CloudOnlyFileException(p);
+        }
+        return new FileStream(handle, FileAccess.Read, bufferSize: 0);
+    });
+
+    static FileStream Open(string path, Func<string, FileStream> open)
     {
         Observer.Value?.Invoke("read", path);
         var c = ConfinedRoot.Value;
@@ -285,7 +320,7 @@ public static class SourceFiles
             if (verdict == Verdict.Missing) throw new FileNotFoundException($"{Path.GetFileName(path)} was not found.", path);
             if (verdict == Verdict.Outside) throw Outside(path);
         }
-        var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        var fs = open(path);
         if (c is not null && (c.NtRoot is null || FileIdentity.NtPath(fs.SafeFileHandle) is not { } nt || !InsideNt(nt, c.NtRoot)))
         {
             fs.Dispose();
@@ -293,6 +328,10 @@ public static class SourceFiles
         }
         return fs;
     }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true, EntryPoint = "CreateFileW")]
+    [System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
+    static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFile(string name, uint access, uint share, IntPtr security, uint disposition, uint flags, IntPtr template);
 
     static UnauthorizedAccessException Outside(string path) => new($"{path} leads outside the drive being scanned; it was not read.");
 

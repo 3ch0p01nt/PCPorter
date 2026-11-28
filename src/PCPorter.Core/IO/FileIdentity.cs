@@ -73,6 +73,16 @@ public static class FileIdentity
         return (info.VolumeSerialNumber, ((ulong)info.FileIndexHigh << 32) | info.FileIndexLow);
     }
 
+    /// <summary>
+    /// RECALL_ON_DATA_ACCESS, RECALL_ON_OPEN and OFFLINE: the file's content is elsewhere (a cloud placeholder) and
+    /// reading it would download it. Such files are never opened for their content.
+    /// </summary>
+    public const FileAttributes RecallAttributes = (FileAttributes)0x400000 | (FileAttributes)0x40000 | FileAttributes.Offline;
+
+    /// <summary>The open file's attributes, or null.</summary>
+    public static FileAttributes? Attributes(SafeFileHandle handle) =>
+        GetFileInformationByHandle(handle, out var info) ? (FileAttributes)info.FileAttributes : null;
+
     /// <summary>Number of hard links to the open file, or null.</summary>
     public static uint? LinkCount(SafeFileHandle handle) =>
         GetFileInformationByHandle(handle, out var info) ? info.NumberOfLinks : null;

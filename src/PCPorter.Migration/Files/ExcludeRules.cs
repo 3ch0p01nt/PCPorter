@@ -25,7 +25,7 @@ public sealed record ExcludeCategory(string Id, string Label, bool CanUntick);
 public sealed class ExcludeRules
 {
     /// <summary>RECALL_ON_DATA_ACCESS, RECALL_ON_OPEN, OFFLINE: the content is in the cloud; reading it would download it.</summary>
-    public const FileAttributes PlaceholderAttributes = (FileAttributes)0x400000 | (FileAttributes)0x40000 | FileAttributes.Offline;
+    public const FileAttributes PlaceholderAttributes = PCPorter.Core.IO.FileIdentity.RecallAttributes;
 
     public static readonly IReadOnlyList<ExcludeCategory> Categories =
     [
