@@ -88,16 +88,17 @@ public sealed class ParallelCopier(ISourceReader source, IFileWriter writer, Cop
 
         void Record(Copier copier, CopyJob job)
         {
-            CopyResult r;
-            try { r = copier.CopyAndRecord(store, job.Entry, job.FinalPath, ct); }
+            try
+            {
+                var r = copier.CopyAndRecord(store, job.Entry, job.FinalPath, ct);
+                state.Count(r);
+                if (r.PausesRun) state.PauseWith(new BackupPause(r.Failure == CopyFailure.DiskFull ? PauseKind.DiskFull : PauseKind.TargetGone, r.Reason!));
+                else if (afterEach?.Invoke(job, r) is { } pause) state.PauseWith(pause);
+            }
             catch (Exception e) when (IsJournalFailure(e))
             {
                 state.PauseWith(JournalLost(e));       // backup.db sits on the backup drive: it was unplugged
-                return;
             }
-            state.Count(r);
-            if (r.PausesRun) state.PauseWith(new BackupPause(r.Failure == CopyFailure.DiskFull ? PauseKind.DiskFull : PauseKind.TargetGone, r.Reason!));
-            else if (afterEach?.Invoke(job, r) is { } pause) state.PauseWith(pause);
         }
 
         var threads = new List<Thread>();

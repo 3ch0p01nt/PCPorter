@@ -193,7 +193,7 @@ public sealed class Copier(ISourceReader source, IFileWriter writer, int bufferS
         _ => (CopyFailure.SourceUnreadable, true),
     };
 
-    static CopyFailure ClassifyTarget(Exception e) => e switch
+    internal static CopyFailure ClassifyTarget(Exception e) => e switch
     {
         DirectoryNotFoundException or DriveNotFoundException => CopyFailure.TargetGone,
         IOException when Win32(e) is 112 or 39 => CopyFailure.DiskFull,                  // ERROR_DISK_FULL, ERROR_HANDLE_DISK_FULL

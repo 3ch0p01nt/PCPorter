@@ -25,6 +25,8 @@ public sealed class BackupRunOptions
     public IProgress<BackupProgress>? Progress { get; init; }
     /// <summary>Test seam for SetThreadExecutionState (the sleep block).</summary>
     public Func<uint, uint>? ExecutionState { get; init; }
+    /// <summary>Reads ACLs and alternate streams for the sidecars; null: no sidecars.</summary>
+    public IMetadataReader? Metadata { get; init; } = Win32MetadataReader.Instance;
 }
 
 /// <summary>What a run did. <see cref="Pause"/>: it stopped for a reason the owner has to fix; the next run (or Continue) goes on.</summary>
@@ -112,7 +114,8 @@ public sealed class BackupRun(BackupRunOptions options)
                 lock (_gate) _eta!.Restart();          // a pause does not count as slow copying
                 Report(BackupPhase.Copying, force: true);
                 var watch = target is null ? null : new FreeSpaceWatch(options.Probe, target.Root, Estimate(target, jobs));
-                var copier = new ParallelCopier(options.Source, options.Writer, options.Tuning, options.RetryWait, (job, r) => AfterEach(job, r, watch));
+                var current = store!;
+                var copier = new ParallelCopier(options.Source, options.Writer, options.Tuning, options.RetryWait, (job, r) => AfterEach(current, job, r, watch));
                 var pass = copier.Run(store!, jobs, ct, () => options.Control.PauseRequested);
                 (copied, skipped, failed, bytes) = (copied + pass.Copied, skipped + pass.Skipped, failed + pass.Failed, bytes + pass.Bytes);
                 cancelled = pass.Cancelled;
@@ -147,9 +150,9 @@ public sealed class BackupRun(BackupRunOptions options)
         return estimate.Bytes;
     }
 
-    BackupPause? AfterEach(CopyJob job, CopyResult r, FreeSpaceWatch? watch)
+    BackupPause? AfterEach(BackupStore store, CopyJob job, CopyResult r, FreeSpaceWatch? watch)
     {
-        BackupPause? pause = null;
+        BackupPause? pause = r.Outcome == CopyOutcome.Copied ? WriteSidecar(store, job.Entry) : null;
         lock (_gate)
         {
             _eta?.FileDone(job.Entry.Size);
@@ -157,11 +160,36 @@ public sealed class BackupRun(BackupRunOptions options)
             {
                 _recent.AddLast(job.Entry with { HashXx3 = r.HashXx3, Size = r.Size, Status = EntryStatus.Copied });
                 if (_recent.Count > TargetDrive.ReverifyRowsAfterUnplug) _recent.RemoveFirst();
-                if (watch?.Written(r.Size) is { } full) pause = new BackupPause(PauseKind.DiskFull, full);
+                if (watch?.Written(r.Size) is { } full) pause ??= new BackupPause(PauseKind.DiskFull, full);
             }
         }
         Report(BackupPhase.Copying);
         return pause;
+    }
+
+    /// <summary>
+    /// Saves the copied file's ACL (when not just inherited) and alternate streams to meta\ (plan 5.2). Best effort for
+    /// what cannot be read on the old PC; a full or unplugged backup drive pauses the run like a copy would.
+    /// </summary>
+    BackupPause? WriteSidecar(BackupStore store, BackupEntry e)
+    {
+        if (options.Metadata?.Read(e.SourcePath, options.Source) is not { IsEmpty: false } meta) return null;
+        try
+        {
+            Sidecars.Write(options.Writer, Sidecars.PathOf(options.BackupFolder, e), meta);
+            store.SetSidecar(e.Id, true);
+            return null;
+        }
+        catch (Exception x) when (x is IOException or UnauthorizedAccessException)
+        {
+            options.Writer.Delete(Sidecars.PathOf(options.BackupFolder, e) + Copier.PartialSuffix);
+            return Copier.ClassifyTarget(x) switch
+            {
+                CopyFailure.DiskFull => new BackupPause(PauseKind.DiskFull, "The backup drive is full."),
+                CopyFailure.TargetGone => new BackupPause(PauseKind.TargetGone, "The backup drive cannot be written to (unplugged or write-protected)."),
+                _ => null,       // the file itself is backed up; only its extra data is missing
+            };
+        }
     }
 
     /// <summary>
