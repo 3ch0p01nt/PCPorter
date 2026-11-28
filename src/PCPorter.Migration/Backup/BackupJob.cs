@@ -25,9 +25,10 @@ public static class BackupJob
 {
     /// <param name="rules">The app rules in force; the excludes and the items use the same set. Default: the built-in rules and game saves.</param>
     /// <param name="select">The owner's choice per item from its inventory (the wizard's selection tree); default: what is ticked by default.</param>
+    /// <param name="workFolder">The case's private work folder (<see cref="BackupContext.WorkFolder"/>); default: the case's own.</param>
     public static BackupJobResult Run(BackupSource source, PreflightInput preflight, IReadOnlyList<IBackupItem>? items = null,
         Func<BackupRunOptions, BackupRunOptions>? configure = null, CancellationToken ct = default, RuleSet? rules = null,
-        Func<IBackupItem, IReadOnlyList<PlanEntry>, IReadOnlyList<PlanEntry>>? select = null)
+        Func<IBackupItem, IReadOnlyList<PlanEntry>, IReadOnlyList<PlanEntry>>? select = null, string? workFolder = null)
     {
         var registry = new ItemRegistry(items ?? []);
         var check = Preflight.Check(preflight);
@@ -45,6 +46,7 @@ public static class BackupJob
         };
         options = configure?.Invoke(options) ?? options;
         var context = new BackupContext(source.OldPc, source, options.BackupFolder, rules, options.Excludes, options.Time);
+        if (workFolder is not null) context = context with { WorkFolder = workFolder };
 
         var outcomes = new Dictionary<string, ItemOutcome>(StringComparer.Ordinal);
         var selections = new Dictionary<string, IReadOnlyList<PlanEntry>>(StringComparer.Ordinal);

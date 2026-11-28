@@ -15,6 +15,18 @@ public enum ItemCategory { Files, Apps, Settings, Checklist }
 /// <param name="Excludes">The excludes of this run (what the file copy takes, skips or sends to secrets\).</param>
 public sealed record BackupContext(ISystemSource? OldPc, BackupSource Source, string BackupFolder, RuleSet Rules, ExcludeRules Excludes, TimeProvider Time)
 {
+    readonly string? _workFolder;
+
+    /// <summary>
+    /// The case's private work folder on this PC (exports such as Wi-Fi profiles land here first, never in %TEMP%);
+    /// default <see cref="Core.Case.CaseFolder.WorkFolderFor"/>. Items make their own subfolder and delete it.
+    /// </summary>
+    public string WorkFolder
+    {
+        get => _workFolder ?? Core.Case.CaseFolder.WorkFolderFor(BackupFolder);
+        init => _workFolder = value;
+    }
+
     /// <exception cref="InvalidOperationException">No old-PC view was given.</exception>
     public ISystemSource RequireOldPc() => OldPc ?? throw new InvalidOperationException("This item needs the old PC's registry, which this run does not have.");
 }

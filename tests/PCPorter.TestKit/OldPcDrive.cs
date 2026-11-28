@@ -82,7 +82,7 @@ public sealed partial class OldPcDrive : IDisposable
         File.WriteAllText(Path.Combine(config, "SECURITY"), "SECURITY " + Canary);
 
         var bob = Directory.CreateDirectory(At(@"C:\Users\bob")).FullName;
-        OffregHiveBuilder.Save(RegSpec.Root()
+        OffregHiveBuilder.Save(BobSettings(RegSpec.Root())
             .Key(@"Software\" + CV + @"\Run", k => k
                 .Str("Updater", @"%APPDATA%\x7f3kq9zpw.exe")                                                       // unsigned, AppData, random name
                 .Str("Sync", @"""C:\Users\bob\AppData\Local\SyncTool\sync.exe"" --password=" + Canary))            // secret in the command

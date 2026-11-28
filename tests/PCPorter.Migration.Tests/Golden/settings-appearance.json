@@ -1,0 +1,136 @@
+{
+  "group": "appearance",
+  "users": [
+    {
+      "user": "bob",
+      "sid": "S-1-5-21-1111-2222-3333-1001",
+      "values": [
+        {
+          "key": "HKCU\\Control Panel\\Desktop",
+          "name": "LogPixels",
+          "type": "d-word",
+          "text": "120"
+        },
+        {
+          "key": "HKCU\\Control Panel\\Desktop",
+          "name": "TileWallpaper",
+          "type": "string",
+          "text": "0"
+        },
+        {
+          "key": "HKCU\\Control Panel\\Desktop",
+          "name": "WallPaper",
+          "type": "string",
+          "text": "C:\\Users\\bob\\Pictures\\Wallpapers\\lake.jpg"
+        },
+        {
+          "key": "HKCU\\Control Panel\\Desktop",
+          "name": "WallpaperStyle",
+          "type": "string",
+          "text": "10"
+        },
+        {
+          "key": "HKCU\\Control Panel\\Desktop",
+          "name": "Win8DpiScaling",
+          "type": "d-word",
+          "text": "1"
+        },
+        {
+          "key": "HKCU\\Control Panel\\Colors",
+          "name": "Background",
+          "type": "string",
+          "text": "0 99 177"
+        },
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes",
+          "name": "CurrentTheme",
+          "type": "string",
+          "text": "C:\\Users\\bob\\AppData\\Local\\Microsoft\\Windows\\Themes\\Lake.theme"
+        },
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+          "name": "AppsUseLightTheme",
+          "type": "d-word",
+          "text": "0"
+        },
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+          "name": "EnableTransparency",
+          "type": "d-word",
+          "text": "1"
+        },
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+          "name": "SystemUsesLightTheme",
+          "type": "d-word",
+          "text": "0"
+        },
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Accent",
+          "name": "AccentColorMenu",
+          "type": "d-word",
+          "text": "4292311040"
+        },
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Accent",
+          "name": "AccentPalette",
+          "type": "binary",
+          "data": "mev/AEzC/wA="
+        },
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\DWM",
+          "name": "AccentColor",
+          "type": "d-word",
+          "text": "4292311040"
+        },
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\DWM",
+          "name": "ColorPrevalence",
+          "type": "d-word",
+          "text": "1"
+        },
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Lock Screen",
+          "name": "SlideshowEnabled",
+          "type": "d-word",
+          "text": "0"
+        },
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Lock Screen\\Creative",
+          "name": "RotatingLockScreenEnabled",
+          "type": "d-word",
+          "text": "0"
+        }
+      ],
+      "files": [
+        {
+          "role": "wallpaper",
+          "originalPath": "C:\\Users\\bob\\Pictures\\Wallpapers\\lake.jpg",
+          "storedAt": "settings\\appearance\\bob\\wallpaper.jpg",
+          "size": 12,
+          "sha256": "3c4bae649b6c0fade21c149e6ee9773e734d620fda91248a44c58b11c71f3ba9"
+        },
+        {
+          "role": "theme",
+          "originalPath": "C:\\Users\\bob\\AppData\\Local\\Microsoft\\Windows\\Themes\\Lake.theme",
+          "storedAt": "settings\\appearance\\bob\\Lake.theme",
+          "size": 105,
+          "sha256": "5499d9ec2eab5d7ee7554843e402bdd2a685aa149e970bef1255f84294b66ae3"
+        },
+        {
+          "role": "lock screen picture",
+          "originalPath": "C:\\ProgramData\\Microsoft\\Windows\\SystemData\\S-1-5-21-1111-2222-3333-1001\\ReadOnly\\LockScreen_Z\\LockScreen___1920_1080_notdimmed.jpg",
+          "storedAt": "settings\\appearance\\bob\\lockscreen.jpg",
+          "size": 12,
+          "sha256": "3c4bae649b6c0fade21c149e6ee9773e734d620fda91248a44c58b11c71f3ba9"
+        }
+      ],
+      "facts": {
+        "scaling": "125%",
+        "theme": "Lake"
+      }
+    }
+  ],
+  "machine": [],
+  "notes": []
+}
