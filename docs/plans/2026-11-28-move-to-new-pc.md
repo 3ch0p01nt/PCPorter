@@ -587,12 +587,12 @@ checks pass; old drive fingerprint unchanged.
 ### Phase 7 - Hardening and release
 | # | Task | Done when |
 |---|---|---|
-| 7.1 | Smoke: live VSS backup to VHDs, unplug, full, verify, top-up, plan-only restore (M) | Release level green |
+| 7.1 | Smoke: live VSS backup to VHDs, unplug, full, verify, top-up, plan-only restore (M) | `scripts/regress/smoke-move.ps1` run by hand as admin is green (the tier-4 task must not run test DLLs from the user-writable repo; live VSS runs as library tests, the CLI covers `--offline`; the 4 GB sparse file moves to the move checklist) |
 | 7.2 | Hostile-input tests for every new parser (UserAssist, rule files, bookmarks, Ludusavi manifest, a stranger's backup.db) (M) | No hang/crash |
 | 7.3 | Performance re-check at the spike 0.10 sizes; ETA accuracy (S) | Within 20% of the estimate |
 | 7.4 | `docs/testing/move-checklist.md` for the owner's real move (S) | Reviewed with the owner |
 | 7.5 | README/HOW-TO-RUN updates; release notes (S) | Written |
-| 7.6 | Release gate (full + release levels, package through the tested-build gate, no personal strings) (S) | Zip published |
+| 7.6 | Release gate (full + release levels, package through the tested-build gate, no personal strings) (S) | Tested zip built; published only on the owner's go-ahead |
 **Gate 7:** release level ALL PASSED; the owner runs the manual move checklist on the real old and new PC.
 
 ---
