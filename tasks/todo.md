@@ -199,3 +199,26 @@ published EXE. Possible later tweak: drop ReadyToRun to shrink the EXE.
       tests, one release); independent review (24 findings) folded in; earlier design merged to main
 - [ ] Phase 0: groundwork refactors + spikes 0.6-0.10 (0.7 needs the owner's new PC or a clean VM)
 - [ ] Phases 1-7 per the plan; owner runs docs/testing/move-checklist.md on the real PCs
+
+## Roadmap 2026-11-29: move, reports, polish (docs/plans/2026-11-29-move-reports-polish-roadmap.md)
+- [ ] A1 Unplug in the finishing step pauses instead of crashing
+- [ ] A2 Third elevated smoke run green; release level; package
+- [ ] A3 Real move on a VM or the new PC (move-checklist, spike 0.7)
+- [ ] A4 Signing decision (owner)
+- [ ] A5 Restore assistant window (optional)
+- [ ] B1 Timeline event model and Timeline.html with coverage panel
+- [ ] B2 Event logs, offline registry, Recycle Bin, LNK and Jump Lists, PSReadLine
+- [ ] B3 Prefetch, Amcache, SRUM, ActivitiesCache, ShellBags
+- [ ] B4 $UsnJrnl and $MFT (admin)
+- [ ] C1 Compromise verdict in the health and security report
+- [ ] C2 USB, networks, screen time sections
+- [ ] C3 Download origin in History.html
+- [ ] C4 Thumbnail EXIF, map, dHash, carving
+- [ ] C5 Old vs new comparison
+- [ ] C6 Report clarity (P1 reports)
+- [ ] D1 App clarity (P1 app)
+- [ ] D2 Help file and diagnostics
+- [ ] D3 First-run notice and toast
+- [ ] D4 Report accessibility
+- [ ] D5 Compatibility items
+- [ ] D6 Distribution (after A4)
