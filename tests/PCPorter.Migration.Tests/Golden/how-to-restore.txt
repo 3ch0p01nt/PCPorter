@@ -1,0 +1,125 @@
+HOW TO RESTORE THIS BACKUP
+==========================
+Backup folder: <backup>
+Made by PCPorter <version>. If the backup drive has another letter on the new PC, change the letter in the lines below.
+
+1. SMART APP CONTROL FIRST
+--------------------------
+PCPorter is not signed. A new Windows 11 PC may have Smart App Control on, which blocks unsigned programs with no
+"run anyway". To see it: Start > Windows Security > App & browser control > Smart App Control settings.
+  - Off, or Evaluation: PCPorter runs. Go to step 2.
+  - On, and your Windows lets you switch it back on later (the switch is not greyed out after you turn it off):
+    turn it off, do step 2, then turn it on again.
+  - On, and it cannot be switched back on without resetting Windows: leave it on and use step 3 (by hand).
+
+2. WITH PCPORTER
+----------------
+Copy PCPorter to the new PC, start it, pick Move to my new PC > Restore onto this PC, and pick this folder.
+It shows everything first; nothing is changed before you click Restore.
+
+3. BY HAND (when PCPorter cannot run)
+-------------------------------------
+Open a Command Prompt as administrator: right-click Start > Terminal (Admin), type cmd and press Enter. Then type
+the lines below. Replace C:\Users\YOUR-NAME with your own folder on the new PC (C:\Users\<your name>).
+Nothing here deletes anything. If Windows asked for another account's password to run as administrator,
+%USERPROFILE% below is that account's folder: put your own folder there instead.
+
+3.1 Files
+The backup's permissions name the old PC's accounts; robocopy /B reads them as an administrator. Never use /MIR
+(it deletes files that are not in the backup).
+  C:\Users\bob (35 files):
+    robocopy "<backup>\files\users\bob" "C:\Users\YOUR-NAME" /E /B /COPY:DAT /DCOPY:T /XJ /R:1 /W:1
+  4 file(s) are stored under another name because the backup drive cannot hold their names; Backup.html lists them.
+
+3.2 Apps
+winget (Microsoft's own installer) installs them fresh from their makers:
+    winget import -i "<backup>\apps\winget-import.json" --ignore-versions --ignore-unavailable --accept-package-agreements --accept-source-agreements
+Apps winget does not know are on the checklist with their makers' websites.
+
+3.3 Wi-Fi
+    netsh wlan add profile filename="<backup>\secrets\wifi\HomeWiFi.xml" user=all
+    ("HomeWiFi" was saved without the password, so type it in when you connect.)
+    netsh wlan add profile filename="<backup>\secrets\wifi\Home WiFi.xml" user=all
+    ("Home WiFi" was saved without the password, so type it in when you connect.)
+    netsh wlan add profile filename="<backup>\secrets\wifi\CafeFree.xml" user=all
+    ("CafeFree" was saved without the password, so type it in when you connect.)
+
+3.4 Keys, password exports, certificates and other secrets
+The secrets folder is readable only by administrators. Copy each file to your desktop as administrator, use it,
+then delete it from the desktop and empty the Recycle Bin:
+  C:\Users\bob\.ssh\config:
+    copy "<backup>\secrets\users\bob\.ssh\config" "%USERPROFILE%\Desktop\"
+  C:\Users\bob\.ssh\id_ed25519:
+    copy "<backup>\secrets\users\bob\.ssh\id_ed25519" "%USERPROFILE%\Desktop\"
+  C:\Users\bob\.ssh\id_rsa:
+    copy "<backup>\secrets\users\bob\.ssh\id_rsa" "%USERPROFILE%\Desktop\"
+  C:\Users\bob\AppData\Roaming\Microsoft\Network\Connections\Pbk\rasphone.pbk:
+    copy "<backup>\secrets\users\bob\AppData\Roaming\Microsoft\Network\Connections\Pbk\rasphone.pbk" "%USERPROFILE%\Desktop\"
+  C:\Users\bob\Documents\Passwords.kdbx:
+    copy "<backup>\secrets\users\bob\Documents\Passwords.kdbx" "%USERPROFILE%\Desktop\"
+  C:\Users\bob\Documents\Vault.kdbx:
+    copy "<backup>\secrets\users\bob\Documents\Vault.kdbx" "%USERPROFILE%\Desktop\"
+  C:\Users\bob\Downloads\Chrome Passwords.csv:
+    copy "<backup>\secrets\users\bob\Downloads\Chrome Passwords.csv" "%USERPROFILE%\Desktop\"
+  C:\Users\bob\Downloads\Edge Passwords.csv:
+    copy "<backup>\secrets\users\bob\Downloads\Edge Passwords.csv" "%USERPROFILE%\Desktop\"
+  VPN phone book (bob):
+    copy "<backup>\secrets\vpn\bob\rasphone.pbk" "%USERPROFILE%\Desktop\"
+  VPN phone book (all users):
+    copy "<backup>\secrets\vpn\all users\rasphone.pbk" "%USERPROFILE%\Desktop\"
+Then: SSH keys go to %USERPROFILE%\.ssh; a certificate (.pfx) is imported by double-clicking it (its password is in
+the .password.txt beside it); browser passwords are imported in the browser's settings (Passwords > Import);
+a VPN phone book (rasphone.pbk) goes to %APPDATA%\Microsoft\Network\Connections\Pbk. Password vaults open in
+their own app.
+
+3.5 Bookmarks
+  Firefox (default-release), 1 bookmark(s): import it in Firefox: Bookmarks > Manage bookmarks > Import and Backup > Import Bookmarks from HTML
+    copy "<backup>\browsers\bob\bookmarks-Firefox-default-release.html" "%USERPROFILE%\Desktop\"
+  Google Chrome (Bob), 2 bookmark(s): import it in chrome://settings/importData
+    copy "<backup>\browsers\bob\bookmarks-Google-Chrome-Bob.html" "%USERPROFILE%\Desktop\"
+
+3.6 Windows settings to set by hand
+  Appearance: Settings > Personalization (ms-settings:personalization)
+    - scaling: 125% (bob)
+    - theme: Lake (bob)
+  Explorer and desktop icons: File Explorer > ... > Options; pin your folders to Quick Access again
+    - resolution: 2560x1440
+    - icon layout resolution: 2560x1440 (bob)
+  Mouse and keyboard: Settings > Bluetooth & devices > Mouse (ms-settings:mousetouchpad)
+    - pointer scheme: Windows Black (bob)
+  Region, languages and keyboards: Settings > Time & language > Language & region (ms-settings:regionlanguage)
+    - keyboards: 2 (bob)
+    - languages: en-GB, de-DE (bob)
+    - locale: en-GB (bob)
+  Accessibility: Settings > Accessibility (ms-settings:easeofaccess)
+    - high contrast: off (bob)
+    - starts at sign in: magnifierpane (bob)
+    - text size: 125% (bob)
+  Environment variables: Start > "Edit environment variables for your account"
+  Fonts: Settings > Personalization > Fonts (ms-settings:fonts)
+  Power plan: Settings > System > Power (ms-settings:powersleep)
+    - active plan: Quiet
+    - active plan built in: no
+  Sound scheme: Control Panel > Sound > Sounds
+    - scheme: Changed by you (bob)
+  Startup apps and scheduled tasks: Settings > Apps > Startup (ms-settings:startupapps), after the apps are installed
+  Network drives, printers, VPN and hosts: Settings > Bluetooth & devices > Printers (ms-settings:printers); map network drives in File Explorer
+  Start and taskbar pins: pin your apps to Start and the taskbar again
+  Default apps: Settings > Apps > Default apps (ms-settings:defaultapps)
+
+3.7 The checklist
+CHECKLIST.html in this folder lists what only you can do (sign-ins, licences, what cannot move). It works
+without PCPorter and without the internet; tick the steps as you go.
+
+3.8 The script
+restore-manual.ps1 in this folder does 3.1 to 3.3 for you with plain commands (it also runs where Windows allows
+scripts only in Constrained Language Mode). Run it in Terminal (as administrator for an NTFS backup drive):
+    powershell -ExecutionPolicy Bypass -File "<backup>\restore-manual.ps1" -User bob -To "C:\Users\YOUR-NAME"
+    powershell -ExecutionPolicy Bypass -File "<backup>\restore-manual.ps1" -Apps -Wifi
+Add -ShowOnly to see the commands first.
+
+4. AFTERWARDS
+-------------
+Delete the secrets folder from the backup drive once everything works: it holds Wi-Fi passwords and keys that
+anyone with the drive could read (<backup>\secrets). Keep the rest of the backup for a few weeks.
+Backup.html in this folder says what was backed up, what was skipped and why.

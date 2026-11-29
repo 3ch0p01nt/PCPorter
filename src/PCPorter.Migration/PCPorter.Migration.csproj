@@ -18,6 +18,8 @@
     <EmbeddedResource Include="Rules\apps\*.json" LogicalName="rules/apps/%(Filename)%(Extension)" />
     <!-- Game save locations in the Ludusavi manifest format (CC BY-NC-SA 4.0, attributed in the file). -->
     <EmbeddedResource Include="Rules\games\ludusavi.yaml" LogicalName="rules/games/ludusavi.yaml" />
+    <!-- The manual path's script (task 5.4), written into every backup folder. -->
+    <EmbeddedResource Include="Reports\restore-manual.ps1" LogicalName="manual/restore-manual.ps1" />
   </ItemGroup>
 
   <ItemGroup>
