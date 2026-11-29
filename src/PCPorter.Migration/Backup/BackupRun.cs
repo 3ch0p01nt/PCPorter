@@ -97,6 +97,7 @@ public sealed class BackupRun(BackupRunOptions options)
     {
         Report(BackupPhase.Planning, force: true);
         Directory.CreateDirectory(options.BackupFolder);
+        if (options.Excludes.Keeps("secrets")) BackupLayout.CreateSecretsFolder(options.BackupFolder);
         var target = options.Probe.Read(options.BackupFolder);
         BackupStore? store = BackupStore.Open(BackupLayout.Db(options.BackupFolder), options.Time);
         try

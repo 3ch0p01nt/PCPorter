@@ -18,6 +18,14 @@ public static class BackupLayout
     public static string MetaOf(string backupFolder, BackupEntry e) => Path.Combine(backupFolder, MetaFolder, e.ItemId, e.StoredRelPath);
 
     /// <summary>
+    /// Makes secrets\ before anything is written into it (plan 7.8): on NTFS/ReFS with the owner-only ACL of a case
+    /// folder (SYSTEM, Administrators, the signed-in and the running account; not inherited from the backup folder), so
+    /// every secret file inside inherits it; on exFAT/FAT a plain folder (the drive warning says so).
+    /// </summary>
+    public static void CreateSecretsFolder(string backupFolder) =>
+        Core.Case.CaseFolder.CreatePrivate(Path.Combine(backupFolder, MigrationIds.Secrets));
+
+    /// <summary>
     /// Removes the name.partial files an interrupted run left (crash, power loss, unplug). Links are never walked.
     /// </summary>
     /// <returns>How many were removed.</returns>

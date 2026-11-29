@@ -122,6 +122,25 @@ public sealed class FixtureBackupTests : IDisposable
     }
 
     [Fact]
+    public void The_secrets_folder_of_an_NTFS_backup_is_private_to_the_owner()
+    {
+        Assert.Equal("NTFS", new DriveInfo(Path.GetPathRoot(_dir.FullName)!).DriveFormat);
+        using (var source = BackupSource.OldDrive(_drive.Root, BackupSelection.Default, runningWindowsDrive: @"Z:\"))
+        using (source.Confine())
+            new BackupRun(new BackupRunOptions { BackupFolder = Backup, Roots = source.Roots, Source = source.Reader, Verify = VerifyMode.Quick }).Run();
+
+        var acl = new DirectoryInfo(Path.Combine(Backup, MigrationIds.Secrets)).GetAccessControl();
+        Assert.True(acl.AreAccessRulesProtected, "secrets\\ inherits the backup folder's permissions");
+        var allowed = acl.GetAccessRules(true, true, typeof(System.Security.Principal.SecurityIdentifier)).Cast<System.Security.AccessControl.FileSystemAccessRule>()
+            .Select(r => (System.Security.Principal.SecurityIdentifier)r.IdentityReference).ToHashSet();
+        Assert.Equal(Core.Case.CaseFolder.PrivateSids().ToHashSet(), allowed);
+        // The secret files inside inherit it.
+        var key = new FileInfo(InSecrets(@".ssh\id_ed25519")).GetAccessControl();
+        Assert.All(key.GetAccessRules(true, true, typeof(System.Security.Principal.SecurityIdentifier)).Cast<System.Security.AccessControl.FileSystemAccessRule>(),
+            r => Assert.Contains((System.Security.Principal.SecurityIdentifier)r.IdentityReference, allowed));
+    }
+
+    [Fact]
     public void A_top_up_of_the_unchanged_fixture_copies_nothing()
     {
         BackupRunResult Run()
