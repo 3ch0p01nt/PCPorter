@@ -69,10 +69,13 @@ public partial class App : Application
         {
             var elevated = AppInfo.IsElevated;
             var code = CliApp.Run(e.Args, elevated,
+            [
                 ThumbsCommand.Create(elevated, (s, p) => PCPorter.Reports.GalleryJobFactory.Options(s, elevated, p)),
                 HistoryCommand.Create(elevated),
                 ScanCommand.Create(elevated),
-                SelfTestCommand.Create(elevated));
+                SelfTestCommand.Create(elevated),
+                .. MoveCommands.Create(elevated, () => Move.MoveTools.Current),
+            ]);
             Log.Information("CLI command {Command} exited with {Code}", e.Args[0], code);   // arguments may hold secrets: never log them
             Shutdown(code);
             return;

@@ -27,6 +27,33 @@ public sealed record BackupChoice(BackupFrom From, string SaveRoot)
     /// <summary>The exclude categories the owner unticked (<see cref="ExcludeRules.Categories"/>), "secrets" among them.</summary>
     public IReadOnlySet<string> LeftOut { get; init; } = new HashSet<string>();
     public VerifyMode Verify { get; init; } = VerifyMode.Full;
+    /// <summary>Only these users' profiles are backed up (the command line's --users; C:\Users\Public stays); null: every user.</summary>
+    public IReadOnlySet<string>? OnlyUsers { get; init; }
+    /// <summary>The folders unticked in the selection tree, by their place in the backup (for example users\bob).</summary>
+    public IReadOnlySet<string> LeftOutFolders { get; init; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    /// <summary>The selection tree's ticks that differ from an item's default, by item id and entry key.</summary>
+    public IReadOnlyDictionary<(string Item, string Key), bool> Picks { get; init; } = new Dictionary<(string, string), bool>();
+
+    /// <summary>Whether a folder of the old PC is backed up: not unticked, and for a profile, one of <see cref="OnlyUsers"/>.</summary>
+    public bool Keeps(SelectedFolder folder)
+    {
+        if (LeftOutFolders.Contains(folder.RelPrefix)) return false;
+        if (OnlyUsers is null || folder.Kind != RootKind.Profile || folder.RelPrefix.Equals(PublicFolder, StringComparison.OrdinalIgnoreCase)) return true;
+        return OnlyUsers.Contains(UserOf(folder)) || OnlyUsers.Contains(Path.GetFileName(Path.TrimEndingDirectorySeparator(folder.OriginalPath)));
+    }
+
+    /// <summary>The user name a profile root is stored under ("users\bob" is bob).</summary>
+    public static string UserOf(SelectedFolder folder) => folder.RelPrefix[(folder.RelPrefix.LastIndexOf('\\') + 1)..];
+
+    public const string PublicFolder = @"users\Public";
+
+    /// <summary>The folder choice in one string: a source opened for another one is opened again before the run.</summary>
+    internal string FolderKey() =>
+        string.Join("|", LeftOutFolders.Order(StringComparer.OrdinalIgnoreCase)) + "#" + (OnlyUsers is null ? "*" : string.Join("|", OnlyUsers.Order(StringComparer.OrdinalIgnoreCase)));
+
+    /// <summary>An item's entries as the run takes them: the default ticks, changed by <see cref="Picks"/>.</summary>
+    public IReadOnlyList<PlanEntry> Pick(string itemId, IReadOnlyList<PlanEntry> found) =>
+        found.Where(e => Picks.TryGetValue((itemId, e.Key), out var on) ? on : e.Selected).ToList();
 }
 
 /// <summary>
@@ -97,6 +124,7 @@ public sealed class BackupSession(MoveTools tools, BackupChoice choice) : IDispo
     /// <exception cref="SourceRejectedException">Not another PC's Windows drive, or no Windows in the image.</exception>
     public MovePlanPreview MakePreview(CancellationToken ct)
     {
+        if (_source is not null && _openedFor != Choice.FolderKey()) CloseSource();   // the folders picked changed: open them again
         _source ??= Open();
         _items ??= tools.BackupItems();
         var inventory = MovePlanPreview.Inventory(_source, _items, Target, _rules, ct: ct);
@@ -104,9 +132,33 @@ public sealed class BackupSession(MoveTools tools, BackupChoice choice) : IDispo
         return Preview = MovePlanPreview.Build(inventory, Choice.From == BackupFrom.ThisPc ? _disks ?? tools.SourceDisks() : null, target);
     }
 
+    /// <summary>The user names asked for with <see cref="BackupChoice.OnlyUsers"/> that are not on the old PC (after the preview).</summary>
+    public IReadOnlyList<string> UnknownUsers()
+    {
+        if (Choice.OnlyUsers is not { } wanted || _source is null) return [];
+        var found = _source.Roots.Where(r => r.Kind == RootKind.Profile)
+            .SelectMany(r => new[] { r.RelPrefix[(r.RelPrefix.LastIndexOf('\\') + 1)..], Path.GetFileName(Path.TrimEndingDirectorySeparator(r.OriginalPath ?? r.ReadPath)) })
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return wanted.Where(u => !found.Contains(u)).Order(StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    string? _openedFor;
+
+    void CloseSource()
+    {
+        _source?.Dispose();
+        _live?.Dispose();
+        _source = null;
+        _live = null;
+        Preview = null;
+    }
+
     BackupSource Open()
     {
-        var selection = FilesItem.Selection();
+        var choice = Choice;
+        _openedFor = choice.FolderKey();
+        var all = FilesItem.Selection();
+        Func<ISystemSource, IEnumerable<SelectedFolder>> selection = pc => all(pc).Where(choice.Keeps);
         switch (Choice.From)
         {
             case BackupFrom.ThisPc:
@@ -134,7 +186,7 @@ public sealed class BackupSession(MoveTools tools, BackupChoice choice) : IDispo
     /// </summary>
     public BackupJobResult Run(IBackupControl control, IProgress<BackupProgress>? progress, CancellationToken ct)
     {
-        if (Preview is null) MakePreview(ct);
+        if (Preview is null || _openedFor != Choice.FolderKey()) MakePreview(ct);
         bool created = false;
         string folder;
         if (IsBackupFolder(Choice.SaveRoot))
@@ -154,11 +206,12 @@ public sealed class BackupSession(MoveTools tools, BackupChoice choice) : IDispo
         var signatures = tools.Signatures();
         try
         {
-            var excludes = new ExcludeRules(_rules, Choice.LeftOut);
+            var choice = Choice;
+            var excludes = new ExcludeRules(_rules, choice.LeftOut);
             var result = BackupJob.Run(_source!, Input(folder, EstimateBytes), _items, o => o with
             {
-                Control = control, Progress = progress, Verify = Choice.Verify, Signatures = signatures, Excludes = excludes,
-            }, ct, _rules, workFolder: work);
+                Control = control, Progress = progress, Verify = choice.Verify, Signatures = signatures, Excludes = excludes,
+            }, ct, _rules, select: (item, found) => choice.Pick(item.Id, found), workFolder: work);
             if (result.Run is null && created) TryDelete(folder);
             return result;
         }
@@ -180,11 +233,23 @@ public sealed class BackupSession(MoveTools tools, BackupChoice choice) : IDispo
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Serilog.Log.Warning(e, "a folder of the backup could not be removed"); }
     }
 
-    public void Dispose()
+    public void Dispose() => CloseSource();
+
+    /// <summary>
+    /// "Verify later" (plan 4.1 step 6; <c>pcporter verify</c>): reads every copy of an earlier backup back from the
+    /// drive and compares it with its row (quick: sizes; full: xxHash3). A copy that does not match becomes a failed row,
+    /// so a top-up copies it again. Nothing else is changed.
+    /// </summary>
+    /// <exception cref="Core.SourceRejectedException">Not a PCPorter backup, or one from a newer PCPorter.</exception>
+    public static VerifyResult Verify(string folder, VerifyMode mode, CancellationToken ct, Action<int, int>? progress = null)
     {
-        _source?.Dispose();
-        _live?.Dispose();
-        _source = null;
-        _live = null;
+        var full = RestoreSession.FolderOf(folder);
+        if (!IsBackupFolder(full)) throw new Core.SourceRejectedException($"There is no PCPorter backup in {full} (backup.db is missing).");
+        try
+        {
+            using var store = BackupStore.Open(BackupLayout.Db(full));
+            return BackupVerifier.Verify(store, full, mode, ct, progress);
+        }
+        catch (BackupTooNewException e) { throw new Core.SourceRejectedException(e.Message); }
     }
 }

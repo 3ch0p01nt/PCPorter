@@ -7,11 +7,11 @@ public class CliAppTests
     [Fact] public void Unknown_command_is_bad_args() =>
         Assert.Equal(ExitCodes.BadArguments, CliApp.Run(["frobnicate"], isElevated: true));
 
-    // backup and report are not built: they must never report success (exit 0) for work that was not done.
+    // report is not built: it must never report success (exit 0) for work that was not done. (backup is the app's
+    // command since task 6.4: MoveCommandsTests.)
     [Theory]
-    [InlineData("backup", "--dest", @"E:\", "--quiet")]
-    [InlineData("backup")]
-    [InlineData("report", "--from", @"E:\PCPorter")]
+    [InlineData("report", "--from", @"E:\PCPorter", "--quiet")]
+    [InlineData("report")]
     public void Unbuilt_commands_fail_with_exit_2(params string[] args)
     {
         Assert.Equal(ExitCodes.Failed, CliApp.Run(args, isElevated: true));
@@ -27,7 +27,6 @@ public class CliAppTests
         try { CliApp.Run(["--help"], isElevated: false); }
         finally { Console.SetOut(old); }
         Assert.Contains("--version", o.ToString());                 // the help really was captured
-        Assert.DoesNotContain("backup", o.ToString());
         Assert.DoesNotContain("report", o.ToString());
     }
 

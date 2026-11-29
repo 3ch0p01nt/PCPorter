@@ -2,15 +2,17 @@ using System.CommandLine;
 
 namespace PCPorter.Core.Cli;
 
-/// <summary>Command-line entry point. The working commands (scan, history, thumbs, selftest) are added by the app.</summary>
+/// <summary>
+/// Command-line entry point. The working commands (scan, history, thumbs, selftest, and the move's backup, restore,
+/// verify and undo) are added by the app.
+/// </summary>
 public static class CliApp
 {
-    /// <param name="extraCommands">Commands implemented in higher layers (Forensics/Reports), added by the app.</param>
+    /// <param name="extraCommands">Commands implemented in higher layers (Forensics/Reports/Migration), added by the app.</param>
     public static int Run(string[] args, bool isElevated, params Command[] extraCommands)
     {
         var root = new RootCommand("PCPorter - move your PC and explore its history")
         {
-            NotBuiltYet("backup", "Back up this PC"),
             NotBuiltYet("report", "Generate HTML reports from a backup"),
         };
         foreach (var extra in extraCommands) root.Subcommands.Add(extra);
