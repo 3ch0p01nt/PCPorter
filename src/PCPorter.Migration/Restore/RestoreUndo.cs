@@ -32,17 +32,30 @@ public static class RestoreUndo
 {
     /// <param name="actionId">Only the rows of one action (an action retried after a crash or a failure is rolled back first).</param>
     public static UndoResult Apply(RestoreJournal journal, UndoStore store, ITargetSystem target, UndoServices services, long? actionId = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default) =>
+        Apply(journal, store, target, services, actionId is null ? null : r => r.ActionId == actionId, keepStructure: actionId is not null, ct);
+
+    /// <summary>
+    /// Takes back only the rows <paramref name="rows"/> picks (the one-time policies after the first sign-in) and marks
+    /// them undone. A key or folder such a row made may hold what other rows wrote, so it is kept as a structure row in
+    /// its place, for the whole run's undo.
+    /// </summary>
+    public static UndoResult ApplyRows(RestoreJournal journal, UndoStore store, ITargetSystem target, UndoServices services, Func<JournalRow, bool> rows,
+        CancellationToken ct = default) =>
+        Apply(journal, store, target, services, rows, keepStructure: true, ct);
+
+    static UndoResult Apply(RestoreJournal journal, UndoStore store, ITargetSystem target, UndoServices services, Func<JournalRow, bool>? pick,
+        bool keepStructure, CancellationToken ct)
     {
         int undone = 0;
         var failures = new List<string>();
-        var rows = journal.Rows().Where(r => r.State is RowState.Pending or RowState.Done && (actionId is null || r.ActionId == actionId)).Reverse().ToList();
+        var rows = journal.Rows().Where(r => r.State is RowState.Pending or RowState.Done && (pick is null || pick(r))).Reverse().ToList();
         foreach (var row in rows)
         {
             ct.ThrowIfCancellationRequested();
             try
             {
-                if (actionId is not null && Structure(row.Step) is { } kept)
+                if (keepStructure && Structure(row.Step) is { } kept)
                 {
                     Revert(row.Step with { CreatedKey = null, CreatedFolders = null }, store, target, services, ct);
                     journal.Replace(row.Seq, kept);

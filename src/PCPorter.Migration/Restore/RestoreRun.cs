@@ -47,6 +47,13 @@ public sealed record RestoreRunOptions
     /// account can be made the owner. Tests on the fake pass one that does nothing.
     /// </summary>
     public Func<IDisposable> WriterPrivilege { get; init; } = RestorePrivilege.EnableOnThisThread;
+    /// <summary>
+    /// This start comes after the paired user signed out and in again (the sign-in task started PCPorter, or the owner
+    /// says so): the sign-out-first group runs (<see cref="RestorePhase.AfterSignIn"/>, task 4.6) and the one-time pins
+    /// policies that sign-in applied are taken back. Otherwise a run with such work waits: it stays pending and keeps
+    /// the sign-in task.
+    /// </summary>
+    public bool AfterSignIn { get; init; }
 }
 
 /// <summary>What the sign-in task needs: the scheduler, PCPorter's running EXE, and whether the paired account is an administrator.</summary>
@@ -60,13 +67,21 @@ public sealed record RestoreRunResult(string RunId, RunState State, RestorePoint
 {
     /// <summary>The sign-in task made by this start of the run (null: none was asked for, or it was made before).</summary>
     public SignInTaskResult? SignIn { get; init; }
+    /// <summary>Everything else is done; the sign-out-first group waits for the paired user's next sign-in (the run stays pending).</summary>
+    public bool WaitingForSignIn { get; init; }
+    /// <summary>What went wrong taking back the one-time policies after the sign-in (they stay; Continue tries again).</summary>
+    public IReadOnlyList<string> Problems { get; init; } = [];
     public int Done => Actions.Count(a => a.Status == ActionStatus.Done);
     public int Failed => Actions.Count(a => a.Status == ActionStatus.Failed);
     public int Skipped => Actions.Count(a => a.Status == ActionStatus.Skipped);
 }
 
 /// <summary>A pending run the next start offers to Continue or Undo.</summary>
-public sealed record RunInfo(string RunId, string? BackupId, RunState State, string? StartedUtc);
+public sealed record RunInfo(string RunId, string? BackupId, RunState State, string? StartedUtc)
+{
+    /// <summary>Only the sign-out-first group is left: Continue after the paired user signed out and in again.</summary>
+    public bool WaitingForSignIn { get; init; }
+}
 
 /// <summary>
 /// One restore run (plan 8, task 3.7), in the plan's order: restore point, the pre-scan's findings applied, then the
@@ -75,7 +90,8 @@ public sealed record RunInfo(string RunId, string? BackupId, RunState State, str
 /// Cancel and a crash or forced reboot leave it pending, and the next start offers Continue (this class again with the
 /// run id) or Undo (<see cref="RestoreRuns.Undo"/>). An action left half done is rolled back before it runs again;
 /// <see cref="RestoreRunOptions.RetryFailed"/> does the same for failed ones; an action done by an earlier run of the
-/// same backup is skipped.
+/// same backup is skipped. The sign-out-first group (task 4.6) waits for a start after the paired user's next sign-in
+/// (<see cref="RestoreRunOptions.AfterSignIn"/>); until it has run, the run stays pending and the sign-in task is kept.
 /// </summary>
 public sealed class RestoreRun(RestoreRunOptions options)
 {
@@ -105,7 +121,8 @@ public sealed class RestoreRun(RestoreRunOptions options)
 
         RestorePointResult? point = null;
         SignInTaskResult? signIn = null;
-        bool stopped = false;
+        bool stopped = false, waiting = false;
+        var problems = new List<string>();
         try
         {
             // 1. Restore point, once per run.
@@ -129,9 +146,11 @@ public sealed class RestoreRun(RestoreRunOptions options)
             foreach (var a in journal.Actions().Where(a => a.Status is ActionStatus.Planned && blocked.Contains((a.ItemId, a.Key))))
                 journal.SetAction(a.Id, ActionStatus.Skipped, BlockedByDefender);
 
-            // 3. The items, phase by phase; the files on a dedicated writer thread that holds the privilege.
+            // 3. The items, phase by phase; the files on a dedicated writer thread that holds the privilege. The
+            //    sign-out-first group only in a start after the paired user signed in again.
             foreach (var phase in Enum.GetValues<RestorePhase>())
             {
+                if (phase == RestorePhase.AfterSignIn && !options.AfterSignIn) continue;
                 var work = journal.Actions().Where(a => Runs(a) && byId.TryGetValue(a.ItemId, out var item) && item.Phase == phase).ToList();
                 bool RunPhase()
                 {
@@ -149,12 +168,24 @@ public sealed class RestoreRun(RestoreRunOptions options)
             }
             if (!stopped)
             {
-                if (options.SignIn is { } done) SignInTask.Remove(journal, done.Tasks);       // the move is finished: nothing reopens PCPorter
-                journal.State = RunState.Done;
+                if (options.AfterSignIn)
+                {
+                    var back = SignOutFirst.RemoveOneTime(journal, store, context.Target, ct);
+                    problems.AddRange(back.Failures);
+                }
+                waiting = !options.AfterSignIn && (SignOutFirst.HasOneTime(journal)
+                    || journal.Actions().Any(a => Runs(a) && byId.TryGetValue(a.ItemId, out var item) && item.Phase == RestorePhase.AfterSignIn));
+                if (waiting || problems.Count > 0) journal.SetMeta(SignOutFirst.WaitingMeta, "signin");   // pending; the sign-in task stays
+                else
+                {
+                    journal.SetMeta(SignOutFirst.WaitingMeta, null);
+                    if (options.SignIn is { } done) SignInTask.Remove(journal, done.Tasks);       // the move is finished: nothing reopens PCPorter
+                    journal.State = RunState.Done;
+                }
             }
         }
         catch (OperationCanceledException) { stopped = true; }
-        return new RestoreRunResult(runId, journal.State, point, journal.Actions(), stopped) { SignIn = signIn };
+        return new RestoreRunResult(runId, journal.State, point, journal.Actions(), stopped) { SignIn = signIn, WaitingForSignIn = waiting, Problems = problems };
     }
 
     bool Runs(JournalAction a) => a.Status is ActionStatus.Planned or ActionStatus.Pending || (options.RetryFailed && a.Status == ActionStatus.Failed);
@@ -211,7 +242,7 @@ public static class RestoreRuns
             var id = Path.GetFileName(dir);
             if (!RestorePaths.IsRunId(id) || !File.Exists(Path.Combine(dir, RestoreJournal.FileName))) continue;
             using var j = RestoreJournal.Open(dir);
-            list.Add(new RunInfo(id, j.Meta("backup"), j.State, j.Meta("started_utc")));
+            list.Add(new RunInfo(id, j.Meta("backup"), j.State, j.Meta("started_utc")) { WaitingForSignIn = j.State == RunState.Pending && j.Meta(SignOutFirst.WaitingMeta) == "signin" });
         }
         return list;
     }

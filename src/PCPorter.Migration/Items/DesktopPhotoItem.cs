@@ -27,14 +27,20 @@ public interface IDesktopCapturer
 /// <param name="Resolution">Of the whole desktop (all screens side by side), for the "different resolution" warning.</param>
 public sealed record DesktopPhotoPayload(string User, IReadOnlyList<string> Screenshots, IReadOnlyList<DesktopIcon> Icons, string? Resolution);
 
+/// <summary>An old desktop icon for the Results page: where it sat and whether the new desktop has it.</summary>
+public sealed record DesktopCompareIcon(string Name, int X, int Y, bool OnNewDesktop);
+
+/// <summary>The old desktop beside the new one (plan 7.5): the screenshots (relative to the backup folder) and the icons.</summary>
+public sealed record DesktopCompare(string User, IReadOnlyList<string> Screenshots, string? OldResolution, IReadOnlyList<DesktopCompareIcon> Icons);
+
 /// <summary>
 /// The desktop "photo" (plan 7.5): screenshots of the old desktop and the icon positions, shown beside the new desktop
 /// after the move. Running old PC only (a screenshot needs the signed-in session); from an old drive the icon layout
 /// kept by the Explorer settings group is all there is.
 /// </summary>
-public sealed class DesktopPhotoItem(IDesktopCapturer? capturer = null) : IBackupItem, IRestorePreview
+public sealed class DesktopPhotoItem(IDesktopCapturer? capturer = null) : IBackupItem, IRestoreItem
 {
-    public const string ItemId = "desktop-photo", PayloadKey = "photo";
+    public const string ItemId = "desktop-photo", PayloadKey = "photo", LayoutKey = "layout";
     const long MaxPixels = 64L << 20;
 
     public string Id => ItemId;
@@ -50,16 +56,93 @@ public sealed class DesktopPhotoItem(IDesktopCapturer? capturer = null) : IBacku
             ? Settings.SettingsItem.For(context, new Settings.SettingsTools()).Users.FirstOrDefault(u => u.Sid.Equals(sid, StringComparison.OrdinalIgnoreCase))
             : null;
 
-    /// <summary>The old desktop's photo beside the new one (best effort, plan 7.5); nothing is written.</summary>
+    /// <summary>
+    /// The old desktop's photo beside the new one (best effort, plan 7.5: shown on the Results page, nothing to restore),
+    /// and the icon positions, put back by the sign-in step (task 4.6) for the old user paired with the signed-in account.
+    /// </summary>
     public IReadOnlyList<RestoreAction> Preview(RestoreContext context, CancellationToken ct)
     {
         if (context.Backup.Payload(Id, PayloadKey) is not { } json) return [];
         var p = ItemJson.Read<DesktopPhotoPayload>(json);
-        return [new RestoreAction(Id, PayloadKey, $"Show {p.User}'s old desktop beside the new one", json, p.Screenshots.Count > 0)
+        var list = new List<RestoreAction>
         {
-            Group = PayloadKey, GroupLabel = "Desktop photo", Locked = p.Screenshots.Count == 0,
-            Reason = p.Resolution is { } r ? $"Taken at {r}; icon positions are compared with the new screen." : "No screenshot was taken (the old PC was not running).",
-        }];
+            new(Id, PayloadKey, $"Show {p.User}'s old desktop beside the new one", json, false)
+            {
+                Group = PayloadKey, GroupLabel = "Desktop photo", Locked = true,
+                Reason = p.Screenshots.Count == 0 ? "No screenshot was taken (the old PC was not running)."
+                    : p.Resolution is { } r ? $"Taken at {r}; shown on the Results page beside the new desktop." : "Shown on the Results page beside the new desktop.",
+            },
+        };
+        if (p.Icons.Count > 0)
+        {
+            var (now, why) = Migration.Restore.RestorePreviews.SettingsFor(context, null, p.User);
+            if (now && !context.Target.CallerIsUser) (now, why) = (false, $"Put back when {p.User}'s account signs in and opens PCPorter (Finish my move): PCPorter runs as another account now.");
+            list.Add(new RestoreAction(Id, LayoutKey, $"Put {p.User}'s desktop icons where they were", json, now)
+            {
+                Group = PayloadKey, GroupLabel = "Desktop photo", Locked = !now,
+                Reason = why ?? "After you sign out and in again (Explorer would overwrite them before). Skipped when this screen's resolution differs.",
+            });
+        }
+        return list;
+    }
+
+    // ---- restore (task 4.6) ----
+
+    /// <summary>The sign-out-first group: the icon positions are set in the running Explorer after the next sign-in.</summary>
+    public RestorePhase Phase => RestorePhase.AfterSignIn;
+
+    /// <summary>
+    /// The icons that are on the new desktop (the paired user's Desktop or the Public one; Windows' own items always)
+    /// go back where they were, in the running Explorer (a caller operation: Explorer saves the positions itself). The
+    /// caller operation leaves them alone when the screen's resolution differs. There is nothing to undo: the files
+    /// themselves are undone with the files.
+    /// </summary>
+    public ActionResult Restore(RestoreContext context, RestoreAction action, CancellationToken ct)
+    {
+        if (action.Key == PayloadKey) return new ActionResult(true, null, null) { Notes = ["Compare the old desktop with the new one on the Results page."] };
+        if (action.Key != LayoutKey) return ActionResult.Failed("Not a desktop step PCPorter knows.");
+        if (context.Backup.Payload(Id, PayloadKey) is not { } json) return ActionResult.Failed("The backup does not hold the desktop photo any more.");
+        var p = ItemJson.Read<DesktopPhotoPayload>(json);
+        if (Migration.Restore.RestorePreviews.PairOf(context, null, p.User) is not { Mode: Migration.Restore.PairMode.Pair } pair)
+            return ActionResult.Failed($"{p.User} is not paired with the account signed in now.");
+        if (p.Resolution is not { } resolution) return ActionResult.Failed("The old desktop's resolution is unknown, so the icons are not moved.");
+        if (!context.Target.CallerIsUser) return ActionResult.Failed($"Sign in as {pair.Account?.Name} and open PCPorter (Finish my move): the icons are placed in your own desktop.");
+        var compare = Compare(context, p);
+        var here = compare.Icons.Where(i => i.OnNewDesktop).Select(i => (i.Name, i.X, i.Y)).ToList();
+        if (here.Count == 0) return new ActionResult(true, null, null) { Notes = ["None of the old desktop's icons are on this desktop."] };
+        context.Target.ActAsCaller(Target.CallerOps.PositionDesktopIcons(resolution, here));
+        var missing = compare.Icons.Count(i => !i.OnNewDesktop);
+        return new ActionResult(true, null, null)
+        {
+            Notes = [$"{here.Count} desktop icon(s) are back where they were." + (missing > 0 ? $" {missing} were not on this desktop." : "")],
+        };
+    }
+
+    public void Undo(RestoreContext context, UndoRecord undo, CancellationToken ct) { }
+
+    const string PublicDesktop = @"C:\Users\Public\Desktop";
+
+    /// <summary>
+    /// The old desktop against the new one, for the Results page (plan 7.5): the screenshots in the backup, each old
+    /// icon with where it was and whether it is on the new desktop, and the old resolution. Reads only.
+    /// </summary>
+    public static DesktopCompare Compare(RestoreContext context, DesktopPhotoPayload p)
+    {
+        var pair = Migration.Restore.RestorePreviews.PairOf(context, null, p.User);
+        var desktops = new List<string>();
+        if (pair is { Mode: Migration.Restore.PairMode.Pair } && pair.Folders.FirstOrDefault(f => f.OldName == "Desktop") is { } d) desktops.Add(d.Effective);
+        else if (pair is { Mode: Migration.Restore.PairMode.Pair, Account: { } a }) desktops.Add(Path.Combine(a.ProfilePath, "Desktop"));
+        desktops.Add(PublicDesktop);
+        bool Here(string name)
+        {
+            if (name.StartsWith("::{", StringComparison.Ordinal)) return true;                // Windows' own (Recycle Bin, This PC)
+            if (name.Length is 0 or > 260 || name is "." or ".." || name.Any(c => char.IsControl(c) || c is '\\' or '/' or ':' or '*' or '?' or '"' or '<' or '>' or '|')) return false;
+            foreach (var folder in desktops)
+                try { if (context.Target.FileExists(Path.Combine(folder, name)) || context.Target.FolderExists(Path.Combine(folder, name))) return true; }
+                catch (Target.TargetRefusedException) { }
+            return false;
+        }
+        return new DesktopCompare(p.User, p.Screenshots, p.Resolution, p.Icons.Select(i => new DesktopCompareIcon(i.Name, i.X, i.Y, Here(i.Name))).ToList());
     }
 
     public ItemResult Backup(BackupContext context, BackupStore store, IReadOnlyList<PlanEntry> selected, CancellationToken ct)
@@ -134,14 +217,23 @@ public static class Png
 
 /// <summary>
 /// The real capturer: a GDI copy of the whole virtual screen (all monitors, as one image), taken in this process's
-/// session. Icon positions come from the registry layout for now (IFolderView reading lands with restore task 4.6).
-/// Never run by the tests.
+/// session, and the desktop icon positions read from the running Explorer's folder view (IFolderView, spike 0.9;
+/// <see cref="Target.ShellDesktop"/>). Never run by the tests.
 /// </summary>
 public sealed class ScreenCapturer : IDesktopCapturer
 {
     public string? AccountSid => WindowsIdentity.GetCurrent().User?.Value;
 
     public DesktopCapture Capture()
+    {
+        var shot = Screens();
+        IReadOnlyList<DesktopIcon> icons;
+        try { icons = Target.ShellDesktop.ReadIcons().Select(i => new DesktopIcon(i.Name, i.X, i.Y)).ToList(); }
+        catch (Exception e) when (e is InvalidOperationException or COMException or InvalidCastException) { icons = []; }
+        return shot with { Icons = icons };
+    }
+
+    static DesktopCapture Screens()
     {
         int x = GetSystemMetrics(76), y = GetSystemMetrics(77), w = GetSystemMetrics(78), h = GetSystemMetrics(79);    // SM_X/Y/CX/CYVIRTUALSCREEN
         if (w <= 0 || h <= 0) return new DesktopCapture([], []);

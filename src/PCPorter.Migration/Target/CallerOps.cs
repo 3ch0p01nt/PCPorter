@@ -40,6 +40,60 @@ public static class CallerOps
     /// <inheritdoc cref="AddPrinter"/>
     public static CallerOperation RemovePrinter(string name) => new(PrinterRemove, [PrinterName(name)]);
 
+    /// <summary>
+    /// Guided pages (plan 7.5, 7.6): a Settings page, a browser's own import page, a password manager's import page.
+    /// They open in the signed-in user's desktop session, unelevated, through Explorer (<see cref="ShellDesktop"/>), so
+    /// a browser never runs as an administrator; only when PCPorter runs as the signed-in user.
+    /// </summary>
+    public const string SettingsPage = "open-settings", BrowserPage = "open-browser", WebPage = "open-web-page";
+
+    /// <exception cref="ArgumentException">Not an ms-settings: page.</exception>
+    public static CallerOperation OpenSettings(string uri) =>
+        System.Text.RegularExpressions.Regex.IsMatch(uri, "^ms-settings:[a-z0-9-]{1,64}$", System.Text.RegularExpressions.RegexOptions.CultureInvariant)
+            ? new(SettingsPage, [uri]) : throw new ArgumentException($"\"{uri}\" is not a Settings page.", nameof(uri));
+
+    /// <summary>The browsers PCPorter opens an import page in (their own EXE, so chrome:// and about: pages work).</summary>
+    public static readonly IReadOnlyList<string> BrowserExes = ["chrome.exe", "msedge.exe", "firefox.exe", "brave.exe", "vivaldi.exe", "opera.exe"];
+
+    /// <exception cref="ArgumentException">Not a browser EXE PCPorter knows, or not one of its own pages.</exception>
+    public static CallerOperation OpenBrowser(string exe, string page) => new(BrowserPage, [BrowserExe(exe), BrowserUrl(page)]);
+
+    /// <exception cref="ArgumentException">Not an https address.</exception>
+    public static CallerOperation OpenWebPage(string url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var u) && u.Scheme == Uri.UriSchemeHttps && url.Length <= 512 && !url.Any(c => char.IsControl(c) || c is '"' or ' ')
+            ? new(WebPage, [url]) : throw new ArgumentException($"\"{url}\" is not an https address.", nameof(url));
+
+    public static string BrowserExe(string exe)
+    {
+        TargetRules.CheckFile(exe);
+        return BrowserExes.Contains(Path.GetFileName(exe), StringComparer.OrdinalIgnoreCase) ? exe : throw new ArgumentException($"{exe} is not a browser PCPorter opens.", nameof(exe));
+    }
+
+    /// <summary>A browser's own page (chrome://, edge://, about:, brave://, vivaldi://, opera://) or https; no spaces, quotes or control characters.</summary>
+    public static string BrowserUrl(string page) =>
+        System.Text.RegularExpressions.Regex.IsMatch(page, @"^((chrome|edge|brave|vivaldi|opera)://[a-z0-9-]+(/[a-zA-Z0-9/_-]*)?|about:[a-z]+|https://[^\s""]+)$", System.Text.RegularExpressions.RegexOptions.CultureInvariant)
+        && page.Length <= 512
+            ? page : throw new ArgumentException($"\"{page}\" is not a browser page PCPorter opens.", nameof(page));
+
+    /// <summary>Puts the desktop icons where they were (IFolderView::SelectAndPositionItems in the running Explorer, spike 0.9).</summary>
+    public const string DesktopIcons = "position-desktop-icons";
+
+    /// <param name="resolution">The old desktop's "WIDTHxHEIGHT": the icons are not moved when the new one differs.</param>
+    /// <exception cref="ArgumentException">A name that is not a plain desktop item, or no icons.</exception>
+    public static CallerOperation PositionDesktopIcons(string resolution, IReadOnlyList<(string Name, int X, int Y)> icons)
+    {
+        if (!System.Text.RegularExpressions.Regex.IsMatch(resolution, "^[0-9]{1,5}x[0-9]{1,5}$", System.Text.RegularExpressions.RegexOptions.CultureInvariant))
+            throw new ArgumentException($"\"{resolution}\" is not a resolution.", nameof(resolution));
+        if (icons.Count is 0 or > 1000) throw new ArgumentException("No icons to place, or too many.", nameof(icons));
+        var args = new List<string> { resolution };
+        foreach (var (name, x, y) in icons)
+        {
+            if (name.Length is 0 or > 260 || name.Any(c => char.IsControl(c) || c is '|' or '\\' or '/')) throw new ArgumentException($"\"{name}\" is not a desktop item name.", nameof(icons));
+            args.Add(FormattableString.Invariant($"{x}|{y}|{name}"));
+        }
+        return new(DesktopIcons, args);
+    }
+
     /// <summary>\\server\printer: two plain names, nothing that climbs, no control characters.</summary>
     public static string PrinterName(string name)
     {
@@ -104,10 +158,45 @@ public sealed class CallerOperationRunner
                 if (!DeletePrinterConnection(CallerOps.PrinterName(printer)) && System.Runtime.InteropServices.Marshal.GetLastPInvokeError() is not (1801 or 2))      // already gone
                     throw new CallerOperationFailedException($"Windows did not remove the printer {printer}.");
                 break;
+            case CallerOps.SettingsPage when op.Args is [var uri]:
+                Shell(() => ShellDesktop.Open(CallerOps.OpenSettings(uri).Args[0], null), "Settings");
+                break;
+            case CallerOps.WebPage when op.Args is [var url]:
+                Shell(() => ShellDesktop.Open(CallerOps.OpenWebPage(url).Args[0], null), "the page");
+                break;
+            case CallerOps.BrowserPage when op.Args is [var exe, var page]:
+                _ = CallerOps.OpenBrowser(exe, page);
+                if (!File.Exists(exe)) throw new CallerOperationFailedException($"{exe} is not on this PC; open the browser's import page by hand.");
+                Shell(() => ShellDesktop.Open(exe, "\"" + page + "\""), Path.GetFileNameWithoutExtension(exe));
+                break;
+            case CallerOps.DesktopIcons when op.Args.Count >= 2:
+                var resolution = op.Args[0];
+                var icons = op.Args.Skip(1).Select(a => a.Split('|', 3)).Where(p => p.Length == 3 && int.TryParse(p[0], System.Globalization.CultureInfo.InvariantCulture, out _)
+                    && int.TryParse(p[1], System.Globalization.CultureInfo.InvariantCulture, out _))
+                    .Select(p => (p[2], int.Parse(p[0], System.Globalization.CultureInfo.InvariantCulture), int.Parse(p[1], System.Globalization.CultureInfo.InvariantCulture))).ToList();
+                _ = CallerOps.PositionDesktopIcons(resolution, icons);
+                var now = FormattableString.Invariant($"{GetSystemMetrics(78)}x{GetSystemMetrics(79)}");          // SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN
+                if (now != resolution)
+                    throw new CallerOperationFailedException($"The desktop icons were not moved: the old desktop was {resolution}, this one is {now} (they would land in the wrong places).");
+                Shell(() => ShellDesktop.PositionIcons(icons), "the desktop icons");
+                break;
             default:
                 throw new CallerOperationFailedException($"\"{op.Name}\" is not an operation PCPorter carries out.");
         }
     }
+
+    static void Shell(Action open, string what)
+    {
+        try { open(); }
+        catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException or UnauthorizedAccessException)
+        {
+            throw new CallerOperationFailedException($"Windows did not open {what}: {e.Message}");
+        }
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    [System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
+    static extern int GetSystemMetrics(int index);
 
     [System.Runtime.InteropServices.DllImport("winspool.drv", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true, EntryPoint = "AddPrinterConnectionW")]
     [System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]

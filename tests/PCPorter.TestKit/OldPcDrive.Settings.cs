@@ -69,7 +69,10 @@ public sealed partial class OldPcDrive
         .Key(@"AppEvents\Schemes\Apps\Explorer\Navigating\.Current", k => k.Str("", ""))
         // network drive and printer (4.5)
         .Key(@"Network\z", k => k.Str("RemotePath", @"\\nas\photos").Str("UserName", @"nas\bob").Num("ConnectionType", 1))
-        .Key(@"Printers\Connections\,,printsrv,Floor2", k => k.Str("Server", @"\\printsrv"));
+        .Key(@"Printers\Connections\,,printsrv,Floor2", k => k.Str("Server", @"\\printsrv"))
+        // default apps (4.6, checklist only: never written back)
+        .Key(@"Software\Microsoft\Windows\Shell\Associations\UrlAssociations\http\UserChoice", k => k.Str("ProgId", "ChromeHTML").Str("Hash", "AbCdEf0123="))
+        .Key(@"Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\.pdf\UserChoice", k => k.Str("ProgId", "AcroExch.Document.DC").Str("Hash", "ZyXw9876="));
 
     /// <summary>The old PC's SYSTEM hive settings: two display configurations, the newer at 2560x1440.</summary>
     static RegSpec SystemSettings(RegSpec hive) => hive

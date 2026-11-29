@@ -225,7 +225,22 @@ public static class WindowsSettings
     public static readonly NetworkGroup Network = new();
     public static readonly PinsGroup Pins = new();
 
-    public static IReadOnlyList<ISettingsGroup> Groups { get; } = [Appearance, Explorer, Input, Region, Accessibility, EnvironmentVariables, UserFonts, Power, Sound, Startup, Network, Pins];
+    /// <summary>The links and file types whose default app the checklist names (plan 7.5).</summary>
+    public static readonly IReadOnlyList<string> DefaultAppLinks = ["http", "https", "mailto"], DefaultAppFiles = [".pdf", ".htm", ".html", ".jpg", ".png", ".mp3", ".mp4", ".txt"];
+
+    public const string UrlChoices = @"Software\Microsoft\Windows\Shell\Associations\UrlAssociations", FileChoices = CV + @"\Explorer\FileExts";
+
+    /// <summary>
+    /// Default apps (plan 7.5, task 4.6): the old choices (UserChoice ProgId), kept only for the checklist. Windows
+    /// protects them with a hash and blocks programs from setting them, so they are never written back.
+    /// </summary>
+    public static readonly RegistryGroup DefaultApps = new("default-apps", "Default apps",
+    [
+        .. DefaultAppLinks.Select(l => new RegPick(Hive.NtUser, UrlChoices + "\\" + l + @"\UserChoice", ["ProgId"])),
+        .. DefaultAppFiles.Select(e => new RegPick(Hive.NtUser, FileChoices + "\\" + e + @"\UserChoice", ["ProgId"])),
+    ]);
+
+    public static IReadOnlyList<ISettingsGroup> Groups { get; } = [Appearance, Explorer, Input, Region, Accessibility, EnvironmentVariables, UserFonts, Power, Sound, Startup, Network, Pins, DefaultApps];
 
     /// <summary>The jump list file that holds the Quick Access pins (an OLE compound file).</summary>
     public const string QuickAccessJumpList = @"AppData\Roaming\Microsoft\Windows\Recent\AutomaticDestinations\f01b4d95cf55d32a.automaticDestinations-ms";

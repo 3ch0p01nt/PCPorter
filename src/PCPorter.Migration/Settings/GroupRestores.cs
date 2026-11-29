@@ -517,6 +517,55 @@ public sealed partial class NetworkRestore : ISettingsRestore
     static string Line(HostsEntry e) => e.Address + " " + string.Join(' ', e.Names);
 }
 
+/// <summary>
+/// Default apps (task 4.6, plan 7.5): Windows blocks programs from choosing them (UserChoice carries a hash), so
+/// nothing is written: the old choices are listed and Settings > Apps > Default apps is opened for the owner (a caller
+/// operation: only when PCPorter runs as the signed-in user, else the note says where it is).
+/// </summary>
+public sealed class DefaultAppsRestore : ISettingsRestore
+{
+    public const string Page = "ms-settings:defaultapps";
+
+    public string GroupId => WindowsSettings.DefaultApps.Id;
+
+    public UndoRecord? Restore(SettingsRestoreContext context, CancellationToken ct)
+    {
+        var payload = ItemJson.Read<SettingsPayload>(context.Json);
+        if (context.User is null) return null;
+        var user = payload.Users.FirstOrDefault(u => u.User == context.User);
+        var old = (user?.Values ?? []).Where(v => v.Name.Equals("ProgId", StringComparison.OrdinalIgnoreCase) && v.Text is { Length: > 0 })
+            .Select(v => $"{What(v.Key)}: {App(v.Text!)}").Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        context.Notes.Add("Windows does not let programs choose your default apps: pick them in Settings > Apps > Default apps."
+            + (old.Count > 0 ? " On the old PC: " + string.Join("; ", old) + "." : ""));
+        if (context.Target.CallerIsUser) context.Target.ActAsCaller(CallerOps.OpenSettings(Page));
+        return null;
+    }
+
+    public void Undo(RestoreContext context, SettingsRestoreTools tools, UndoRecord undo, CancellationToken ct) { }
+
+    /// <summary>"HKCU\...\UrlAssociations\http\UserChoice" -> "http links"; "...\FileExts\.pdf\UserChoice" -> ".pdf files".</summary>
+    static string What(string key)
+    {
+        var parts = key.Split('\\');
+        var name = parts.Length >= 2 ? parts[^2] : key;
+        return name.StartsWith('.') ? name + " files" : name + " links";
+    }
+
+    /// <summary>A readable name for the common ProgIds; else the ProgId itself.</summary>
+    public static string App(string progId) => progId switch
+    {
+        _ when progId.StartsWith("ChromeHTML", StringComparison.OrdinalIgnoreCase) || progId.StartsWith("ChromePDF", StringComparison.OrdinalIgnoreCase) => "Google Chrome",
+        _ when progId.StartsWith("MSEdge", StringComparison.OrdinalIgnoreCase) => "Microsoft Edge",
+        _ when progId.StartsWith("Firefox", StringComparison.OrdinalIgnoreCase) => "Firefox",
+        _ when progId.StartsWith("BraveHTML", StringComparison.OrdinalIgnoreCase) => "Brave",
+        _ when progId.StartsWith("AcroExch", StringComparison.OrdinalIgnoreCase) || progId.StartsWith("Acrobat", StringComparison.OrdinalIgnoreCase) => "Adobe Acrobat",
+        _ when progId.StartsWith("VLC", StringComparison.OrdinalIgnoreCase) => "VLC",
+        _ when progId.StartsWith("Outlook", StringComparison.OrdinalIgnoreCase) => "Outlook",
+        _ when progId.StartsWith("AppX", StringComparison.OrdinalIgnoreCase) => "a Microsoft Store app",
+        _ => progId,
+    };
+}
+
 /// <summary>The groups whose restore is built, by id (the rest are restored in later steps or are checklist only).</summary>
 public static class SettingsRestores
 {
@@ -533,5 +582,7 @@ public static class SettingsRestores
         new SoundRestore(),
         new StartupRestore(),
         new NetworkRestore(),
+        new PinsRestore(),
+        new DefaultAppsRestore(),
     }.ToDictionary(r => r.GroupId, StringComparer.Ordinal);
 }

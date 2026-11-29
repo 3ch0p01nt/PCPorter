@@ -117,8 +117,12 @@ public interface IRestorePreview
 /// <summary>
 /// When an item's actions run (plan 8 "Order"), after the restore point and the pre-scan's findings: apps, per-app data
 /// (after the apps are installed), files, Windows settings, shortcuts, best-effort items, the checklist.
+/// <see cref="AfterSignIn"/> is the sign-out-first group (plan 7.4, task 4.6): what Explorer would overwrite from memory
+/// at sign-out (desktop icon positions) and the removal of the one-time policies (Start and taskbar pins) that the
+/// first sign-in applies. It runs only in a start after the signed-in user signed out and in again (the sign-in task's
+/// start, <see cref="Restore.RestoreRunOptions.AfterSignIn"/>); until then the run waits and the task is kept.
 /// </summary>
-public enum RestorePhase { Apps, AppData, Files, Settings, Shortcuts, BestEffort, Checklist }
+public enum RestorePhase { Apps, AppData, Files, Settings, Shortcuts, BestEffort, Checklist, AfterSignIn }
 
 /// <summary>The restore half (Phase 4): the preview, the restore of one action, its undo.</summary>
 public interface IRestoreItem : IRestorePreview
