@@ -2,8 +2,12 @@ namespace PCPorter.Migration.Backup;
 
 public enum EntryKind { File, Dir, Symlink, Junction, HardLink }
 
-/// <summary>planned: to copy; copied: committed (size, times, hash); skipped: left out on purpose (Error says why); failed: Error says why.</summary>
-public enum EntryStatus { Planned, Copied, Skipped, Failed }
+/// <summary>
+/// planned: to copy; copied: committed (size, times, hash); skipped: left out on purpose (Error says why); failed: Error
+/// says why; deleted: a secret the owner deleted from the backup after the restore ("Delete the secrets", plan 7.8), so
+/// verify and the reports say so instead of calling it missing (Error says when).
+/// </summary>
+public enum EntryStatus { Planned, Copied, Skipped, Failed, Deleted }
 
 /// <summary>
 /// A file's three timestamps, UTC, to the 100 ns tick. Kept in backup.db because exFAT (most backup drives) stores

@@ -9,6 +9,8 @@ public sealed record VerifyProblem(string RelPath, string Why);
 public sealed record VerifyResult(VerifyMode Mode, int Checked, IReadOnlyList<VerifyProblem> Problems)
 {
     public bool Ok => Problems.Count == 0;
+    /// <summary>Secrets the owner deleted from the backup after the restore: not checked, and not missing.</summary>
+    public int DeletedAfterRestore { get; init; }
 }
 
 /// <summary>
@@ -40,7 +42,7 @@ public static class BackupVerifier
             progress?.Invoke(i + 1, rows.Count);
         }
         store.Flush();
-        return new(mode, rows.Count, problems);
+        return new(mode, rows.Count, problems) { DeletedAfterRestore = store.Entries(status: EntryStatus.Deleted).Count(e => e.Kind == EntryKind.File) };
     }
 
     /// <summary>Null when the copy at <paramref name="path"/> matches <paramref name="row"/>; otherwise what is wrong.</summary>

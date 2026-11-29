@@ -19,7 +19,8 @@ public sealed record SecretsCleanupResult(int Deleted, IReadOnlyList<string> Fai
 /// password export left in the temporary import folder. Each file is overwritten with zeros and deleted (never to the
 /// Recycle Bin); links are removed without following them. The journal rows whose undo copy is deleted are settled:
 /// undo leaves those files as the restore wrote them, and says so beforehand (<see cref="SecretsCleanupPlan.UndoLost"/>).
-/// The journal itself holds no secret (only paths and copy names), and neither do the reports.
+/// The journal itself holds no secret (only paths and copy names), and neither do the reports. backup.db marks the
+/// secrets' rows deleted, so verify and the reports say "deleted after restore" instead of "missing".
 /// </summary>
 public static class SecretsCleanup
 {
@@ -59,7 +60,11 @@ public static class SecretsCleanup
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { failures.Add($"{file}: {e.Message}"); }
         }
         foreach (var f in plan.BackupFiles) Wipe(f);
-        if (backupFolder is not null) RemoveTree(Path.Combine(backupFolder, MigrationIds.Secrets), failures);
+        if (backupFolder is not null)
+        {
+            RemoveTree(Path.Combine(backupFolder, MigrationIds.Secrets), failures);
+            MarkDeleted(backupFolder, failures);
+        }
 
         foreach (var run in Runs(paths, backupId))
         {
@@ -78,6 +83,32 @@ public static class SecretsCleanup
             try { deleted += imports.Sweep(); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { failures.Add($"{imports.Root}: {e.Message}"); }
         return new SecretsCleanupResult(deleted, failures);
+    }
+
+    /// <summary>The note on a secret's backup.db row once it is gone, for verify and the reports.</summary>
+    public const string DeletedNote = "Deleted after the restore (Delete the secrets).";
+    /// <summary>backup.db meta: when the secrets were deleted (UTC, round-trip format).</summary>
+    public const string DeletedMeta = "secrets_deleted_utc";
+
+    /// <summary>
+    /// Records in backup.db that the secrets are gone (rows marked deleted), so a later verify and the reports say
+    /// "deleted after restore" instead of "missing". A backup.db that cannot be written (another run has it, the drive
+    /// is read-only) is a failure in plain words; the files are gone either way.
+    /// </summary>
+    static void MarkDeleted(string backupFolder, List<string> failures)
+    {
+        var db = Backup.BackupLayout.Db(backupFolder);
+        if (!File.Exists(db)) return;
+        try
+        {
+            using var store = Backup.BackupStore.Open(db);
+            store.MarkDeleted(MigrationIds.Secrets, DeletedNote);
+            store.SetMeta(DeletedMeta, DateTime.UtcNow.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or Microsoft.Data.Sqlite.SqliteException)
+        {
+            failures.Add($"{db}: the backup could not record that the secrets are deleted ({e.Message}); a later check of the backup will list them as missing.");
+        }
     }
 
     static bool IsSecretCopy(string? copy) => copy is not null && copy.EndsWith(UndoStore.SecretSuffix, StringComparison.Ordinal);

@@ -249,6 +249,22 @@ public sealed class BackupStore : IDisposable
     public void MarkSkipped(long id, string reason) =>
         Batched("UPDATE entries SET status = 'skipped', hash_xx3 = NULL, error = $e WHERE id = $id", ("$e", reason), ("$id", id));
 
+    /// <summary>
+    /// Marks every copied row of an item as deleted from the backup (the secrets after "Delete the secrets"), with
+    /// <paramref name="why"/> as its note. Committed at once.
+    /// </summary>
+    /// <returns>How many rows were marked.</returns>
+    public int MarkDeleted(string itemId, string why)
+    {
+        lock (_gate)
+        {
+            ThrowIfUnusable();
+            CommitBatch();
+            using var cmd = Command("UPDATE entries SET status = 'deleted', hash_xx3 = NULL, error = $e WHERE item_id = $i AND status = 'copied'", [("$e", why), ("$i", itemId)]);
+            return cmd.ExecuteNonQuery();
+        }
+    }
+
     public List<BackupEntry> Entries(string? itemId = null, EntryStatus? status = null) => Query(
         $"SELECT {EntryColumns} FROM entries WHERE ($i IS NULL OR item_id = $i) AND ($s IS NULL OR status = $s) ORDER BY id",
         ReadEntry, ("$i", itemId), ("$s", status is { } s ? Name(s) : null));

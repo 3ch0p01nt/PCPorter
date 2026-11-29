@@ -113,6 +113,19 @@ public sealed class SecretsCleanupTests : IDisposable
         Assert.Empty(WithCanary(Path.Combine(_dir.FullName, "work")));
         Assert.Equal(0, SecretsCleanup.Plan(Backup, paths, backupId, imports).Count);                   // nothing is left to delete
 
+        // backup.db knows they are gone: a later verify does not call the deleted secrets missing.
+        using (var store = BackupStore.Open(BackupLayout.Db(Backup)))
+        {
+            var secretRows = store.Entries(MigrationIds.Secrets).Where(e => e.Kind == EntryKind.File).ToList();
+            Assert.NotEmpty(secretRows);
+            Assert.All(secretRows, e => Assert.True(e is { Status: EntryStatus.Deleted, Error: SecretsCleanup.DeletedNote }, e.RelPath));
+            Assert.NotNull(store.GetMeta(SecretsCleanup.DeletedMeta));
+            var verify = BackupVerifier.Verify(store, Backup, VerifyMode.Full);
+            Assert.True(verify.Ok, string.Join("; ", verify.Problems.Select(p => p.RelPath + ": " + p.Why)));
+            Assert.Equal(secretRows.Count, verify.DeletedAfterRestore);
+            Assert.True(verify.Checked > 0);                                                            // the other files are still checked
+        }
+
         // Undo still works: the key it wrote new goes; the merged phonebook stays as the restore wrote it (as the plan said).
         var undo = RestoreRuns.Undo(paths, run.RunId, real, new UndoServices());
         Assert.True(undo.Complete, string.Join("; ", undo.Failures));
