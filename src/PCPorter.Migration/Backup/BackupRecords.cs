@@ -27,6 +27,10 @@ public sealed record BackupEntry(string ItemId, string RelPath, string SourcePat
     public bool HasSidecar { get; init; }
     public EntryStatus Status { get; init; } = EntryStatus.Planned;
     public string? Error { get; init; }
+    /// <summary>A skipped row: the exclude rule or category that left it out ("caches", "app:firefox"). Not stored in backup.db.</summary>
+    public string? SkipRule { get; init; }
+    /// <summary>A skipped folder sized during the walk (<see cref="FileEnumerator"/> sizeSkipped): its files; <see cref="Size"/> holds their bytes. Not stored.</summary>
+    public int? FilesInside { get; init; }
 
     /// <summary>The path inside the backup (the name map applied).</summary>
     public string StoredRelPath => StoredPath ?? RelPath;

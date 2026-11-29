@@ -32,7 +32,8 @@ public sealed record BackupContext(ISystemSource? OldPc, BackupSource Source, st
 }
 
 /// <summary>One thing an item found (a row of the move plan preview, plan 4.1 step 3), ticked by default or not.</summary>
-public sealed record PlanEntry(string ItemId, string Key, string Label, long? Bytes = null, bool Selected = true, string? Note = null);
+/// <param name="Count">How many files it stands for, when it is more than one (a folder, the skipped files of a kind).</param>
+public sealed record PlanEntry(string ItemId, string Key, string Label, long? Bytes = null, bool Selected = true, string? Note = null, int? Count = null);
 
 /// <summary>Plain-language notes for the report (what was left out and why).</summary>
 public sealed record ItemResult(IReadOnlyList<string> Notes)

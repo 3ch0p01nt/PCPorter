@@ -2,6 +2,7 @@ using System.Collections.Frozen;
 using PCPorter.Collectors.Sources;
 using PCPorter.Migration.Backup;
 using PCPorter.Migration.Files;
+using PCPorter.Migration.Quarantine;
 using PCPorter.Migration.Rules;
 
 namespace PCPorter.Migration.Items;
@@ -22,7 +23,8 @@ public sealed record FilesPayload(IReadOnlyList<FilesRoot> Roots, IReadOnlyList<
 /// metadata only) and afterwards records per folder and per find what was copied, sent to secrets\ (by
 /// <see cref="SecretPaths"/>), skipped or quarantined, and the old PC's users.
 /// </summary>
-public sealed class FilesItem(IFileTree? tree = null) : IBackupItem
+/// <param name="probe">Reads the backup drive's format and cluster size for the space estimate (default: this PC's volumes).</param>
+public sealed class FilesItem(IFileTree? tree = null, IVolumeProbe? probe = null) : IBackupItem
 {
     public const string PayloadKey = "summary";
 
@@ -35,6 +37,7 @@ public sealed class FilesItem(IFileTree? tree = null) : IBackupItem
     static readonly ExcludeRules SystemFolders = new(RuleSet.Empty);
 
     readonly IFileTree _tree = tree ?? Win32FileTree.Instance;
+    readonly IVolumeProbe _probe = probe ?? WindowsVolumeProbe.Instance;
 
     public string Id => MigrationIds.Files;
     public ItemCategory Category => ItemCategory.Files;
@@ -67,20 +70,90 @@ public sealed class FilesItem(IFileTree? tree = null) : IBackupItem
         !name.StartsWith('$') && !NotData.Contains(name) &&
         SystemFolders.ForDataDrive(name, FileAttributes.Directory, isDirectory: true, systemDrive: true).Route != FileRoute.Skip;
 
-    /// <summary>The folders, then each find with its size, ticked when the copy takes it (metadata only; nothing is opened).</summary>
+    public const string RootKey = "root:", ProfileKey = @"root:users\", FindKey = "find:", SkipKey = "skip:", SpaceKey = "space", QuarantineRule = "quarantine";
+
+    /// <summary>
+    /// The move plan's view of the files (metadata only; nothing is opened): each folder with what the copy takes
+    /// (bytes, files), each find ticked when the copy takes it, per folder and exclude rule what is left out and its
+    /// size (skipped folders are sized by a listing walk), programs and macro documents the quarantine keeps out by
+    /// their type, and the space the copy needs on the backup drive (rounded up to its cluster size).
+    /// </summary>
     public IReadOnlyList<PlanEntry> Inventory(BackupContext context, CancellationToken ct)
     {
-        var list = context.Source.Roots.Select(r => new PlanEntry(Id, "root:" + r.RelPrefix, r.OriginalPath ?? r.ReadPath)).ToList();
-        var enumerator = new FileEnumerator(_tree, context.Excludes);
+        var facts = _probe.Read(context.BackupFolder);
+        var estimate = facts is null ? null : new SpaceEstimate(TargetDrive.FormatOf(facts.FileSystem), facts.ClusterBytes);
+        var enumerator = new FileEnumerator(_tree, context.Excludes, estimate, sizeSkipped: true);
+        var roots = new List<PlanEntry>();
+        var finds = new List<PlanEntry>();
+        var skips = new List<PlanEntry>();
         foreach (var root in context.Source.Roots)
+        {
+            long bytes = 0;
+            int files = 0;
+            var left = new SortedDictionary<string, Left>(StringComparer.Ordinal);
+            void Leave(string rule, long size, bool folder, int inside, string? reason)
+            {
+                if (!left.TryGetValue(rule, out var l)) left[rule] = l = new Left(reason ?? "");
+                l.Bytes += size;
+                l.Files += inside;
+                if (folder) l.Folders++;
+            }
             foreach (var e in enumerator.Enumerate(root, ct))
             {
-                if (e.Kind != EntryKind.File || DontLoseIt.Classify(RulePath(root, e.RelPath), e.Size) is not { } find) continue;
+                if (e is { Status: EntryStatus.Skipped, SkipRule: { } rule })
+                    Leave(rule, e.Size, e.Kind == EntryKind.Dir, e.Kind == EntryKind.Dir ? e.FilesInside ?? 0 : 1, e.Error);
+                if (e.Kind != EntryKind.File) continue;
+                if (e.Status != EntryStatus.Skipped)
+                {
+                    if (e.ItemId == MigrationIds.Files && QuarantineRules.Classify(Path.GetFileName(e.RelPath), []) is not QuarantineReason.None)
+                        Leave(QuarantineRule, e.Size, false, 1, "Programs, scripts, macro documents and disk images are kept out (quarantine).");
+                    else { bytes += e.Size; files++; }
+                }
+                if (DontLoseIt.Classify(RulePath(root, e.RelPath), e.Size) is not { } find) continue;
                 bool taken = e.Status != EntryStatus.Skipped;
-                list.Add(new PlanEntry(Id, "find:" + e.RelPath, $"{find.Label}: {root.OriginalOf(e.RelPath)}", e.Size, taken,
+                finds.Add(new PlanEntry(Id, FindKey + e.RelPath, $"{find.Label}: {root.OriginalOf(e.RelPath)}", e.Size, taken,
                     taken ? (e.ItemId == MigrationIds.Secrets ? "Kept in the secrets folder." : null) : e.Error));
             }
+            var where = root.OriginalPath ?? root.ReadPath;
+            roots.Add(new PlanEntry(Id, RootKey + root.RelPrefix, where, bytes, Count: files));
+            foreach (var (rule, l) in left)
+                skips.Add(new PlanEntry(Id, $"{SkipKey}{rule}:{root.RelPrefix}", $"{where}: {l.Describe()}", l.Bytes, false, l.Reason, l.Files));
+        }
+        List<PlanEntry> list = [.. roots, .. finds, .. skips];
+        if (facts is not null && estimate is not null)
+            list.Add(new PlanEntry(Id, SpaceKey, $"Space on {facts.Root.TrimEnd('\\')} ({facts.FileSystem}, {facts.ClusterBytes / 1024} KB clusters)", estimate.Bytes, false, Count: estimate.Files));
         return list;
+    }
+
+    /// <summary>What a skip entry's rule means for the preview: caches, cloud, app-data, rebuildable, windows, secrets, app-rule, quarantine, other.</summary>
+    public static string SkipCategory(PlanEntry entry)
+    {
+        var rule = entry.Key[SkipKey.Length..entry.Key.LastIndexOf(':')];
+        return rule switch
+        {
+            "caches" => "caches",
+            "cloud-placeholders" or "cloud-folders" => "cloud",
+            "appdata-local" => "app-data",
+            "build-output" => "rebuildable",
+            "system-folders" or "system-files" or "windows-keys" or "settings-hives" => "windows",
+            "secrets" => "secrets",
+            QuarantineRule => "quarantine",
+            _ when rule.StartsWith("app:", StringComparison.Ordinal) => "app-rule",
+            _ => "other",
+        };
+    }
+
+    sealed class Left(string reason)
+    {
+        public string Reason { get; } = reason;
+        public long Bytes;
+        public int Files, Folders;
+
+        public string Describe() => (Folders, Files) switch
+        {
+            (0, _) => $"{Files} file(s)",
+            _ => $"{Folders} folder(s) with {Files} file(s)",
+        };
     }
 
     public ItemResult Backup(BackupContext context, BackupStore store, IReadOnlyList<PlanEntry> selected, CancellationToken ct)

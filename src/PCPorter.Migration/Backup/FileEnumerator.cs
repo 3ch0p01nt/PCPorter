@@ -29,8 +29,12 @@ public sealed record BackupRoot(string ReadPath, string RelPrefix, RootKind Kind
 /// opened), and names the backup drive cannot hold are mapped (<see cref="FolderNames"/>). Secrets go to the secrets
 /// item (secrets\), everything else to files\. Nothing is read but folder listings and file metadata.
 /// </summary>
-public sealed class FileEnumerator(IFileTree tree, ExcludeRules excludes, SpaceEstimate? estimate = null)
+/// <param name="sizeSkipped">Also size each skipped folder (a listing walk, links not followed, nothing opened), for the move plan preview.</param>
+public sealed class FileEnumerator(IFileTree tree, ExcludeRules excludes, SpaceEstimate? estimate = null, bool sizeSkipped = false)
 {
+    /// <summary>At most this many entries are listed to size one skipped folder; past it the size is a lower bound.</summary>
+    public const int MaxSizedEntries = 1_000_000;
+
     readonly Dictionary<string, string> _hardLinks = new(StringComparer.Ordinal);      // key -> first name's rel_path
 
     sealed record Folder(string ReadPath, string RulePath, string RelPath, string StoredPath, bool Secret, TreeEntry? Self, string? NameNote);
@@ -74,7 +78,13 @@ public sealed class FileEnumerator(IFileTree tree, ExcludeRules excludes, SpaceE
                 var read = Path.Combine(folder.ReadPath, e.Name);
                 if (decision.Route == FileRoute.Skip)
                 {
-                    yield return Row(false, rel, rel, null, read, Kind(e), e) with { Status = EntryStatus.Skipped, Error = decision.Reason };
+                    var skipped = Row(false, rel, rel, null, read, Kind(e), e) with { Status = EntryStatus.Skipped, Error = decision.Reason, SkipRule = decision.RuleId };
+                    if (sizeSkipped && e.IsDirectory && !e.IsLink)
+                    {
+                        var (bytes, files) = SizeOf(read, ct);
+                        skipped = skipped with { Size = bytes, FilesInside = files };
+                    }
+                    yield return skipped;
                     continue;
                 }
                 var (storedName, note) = stored[i];
@@ -95,6 +105,30 @@ public sealed class FileEnumerator(IFileTree tree, ExcludeRules excludes, SpaceE
             }
             for (int i = children.Count - 1; i >= 0; i--) stack.Push(children[i]);     // walk in name order
         }
+    }
+
+    /// <summary>The files and bytes under a skipped folder: folder listings only, links neither followed nor counted, unreadable folders left out.</summary>
+    (long Bytes, int Files) SizeOf(string folder, CancellationToken ct)
+    {
+        long bytes = 0;
+        int files = 0, listed = 0;
+        var pending = new Stack<string>([folder]);
+        while (pending.Count > 0 && listed < MaxSizedEntries)
+        {
+            ct.ThrowIfCancellationRequested();
+            var dir = pending.Pop();
+            IReadOnlyList<TreeEntry> entries;
+            try { entries = tree.List(dir); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { continue; }
+            foreach (var e in entries)
+            {
+                if (++listed > MaxSizedEntries) break;
+                if (e.IsLink) continue;
+                if (e.IsDirectory) pending.Push(Path.Combine(dir, e.Name));
+                else { bytes += e.Size; files++; }
+            }
+        }
+        return (bytes, files);
     }
 
     BackupEntry File(bool secret, string rel, string storedPath, string? note, string read, TreeEntry e)

@@ -1,0 +1,155 @@
+{
+  "users": [
+    {
+      "name": "bob",
+      "folder": "C:\\Users\\bob",
+      "bytes": 4296016444
+    },
+    {
+      "name": "Public",
+      "folder": "C:\\Users\\Public",
+      "bytes": 0
+    }
+  ],
+  "bytes": 4296016444,
+  "apps": [
+    {
+      "name": "7-Zip 26.06 (x64 edition)",
+      "plan": "winget",
+      "selected": true,
+      "probably": false
+    },
+    {
+      "name": "Contoso Updater 7",
+      "plan": "winget",
+      "selected": true,
+      "probably": false
+    },
+    {
+      "name": "Family Photos",
+      "plan": "winget",
+      "selected": true,
+      "probably": false
+    },
+    {
+      "name": "Family Photos",
+      "plan": "winget",
+      "selected": true,
+      "probably": false
+    },
+    {
+      "name": "Family Photos",
+      "plan": "winget",
+      "selected": true,
+      "probably": false
+    },
+    {
+      "name": "IDA Freeware 8.4",
+      "plan": "winget",
+      "selected": true,
+      "probably": false
+    },
+    {
+      "name": "jq",
+      "plan": "winget",
+      "selected": false,
+      "probably": true,
+      "reason": "Matched by name: probably this winget package. Left unticked: tick it to install it."
+    },
+    {
+      "name": "PortaTool",
+      "plan": "checklist",
+      "selected": false,
+      "probably": false,
+      "reason": "A portable app: its folder is in the backup; programs are not copied, so download it again. Not used on the old PC since 2024-01-15."
+    },
+    {
+      "name": "PyCharm Community Edition 2025.1",
+      "plan": "winget",
+      "selected": false,
+      "probably": true,
+      "reason": "Matched by name: probably this winget package. Left unticked: tick it to install it."
+    },
+    {
+      "name": "Python 3.12.4 (64-bit)",
+      "plan": "winget",
+      "selected": false,
+      "probably": true,
+      "reason": "Matched by name: probably this winget package. Left unticked: tick it to install it."
+    },
+    {
+      "name": "Tool",
+      "plan": "vendor",
+      "selected": false,
+      "probably": false,
+      "reason": "Not in winget: download it from the maker."
+    }
+  ],
+  "skipped": [
+    {
+      "category": "app-data",
+      "what": "C:\\Users\\bob: 5 folder(s) with 19 file(s)",
+      "bytes": 0,
+      "reason": "App data that stays on the old PC (caches and app state); apps with a PCPorter rule are taken."
+    },
+    {
+      "category": "app-rule",
+      "what": "C:\\Users\\bob: 1 folder(s) with 5 file(s)",
+      "bytes": 65749,
+      "reason": "Firefox profiles are moved by the browser step (bookmarks, extension list), not copied as files."
+    },
+    {
+      "category": "caches",
+      "what": "C:\\Users\\bob: 1 folder(s) with 4 file(s)",
+      "bytes": 1508,
+      "reason": "Cache or temporary files; apps rebuild them."
+    },
+    {
+      "category": "cloud",
+      "what": "C:\\Users\\bob: 1 file(s)",
+      "bytes": 16,
+      "reason": "A cloud-only file: it was not downloaded (it comes back from the cloud on the new PC)."
+    },
+    {
+      "category": "quarantine",
+      "what": "C:\\Users\\bob: 7 file(s)",
+      "bytes": 66,
+      "reason": "Programs, scripts, macro documents and disk images are kept out (quarantine)."
+    },
+    {
+      "category": "quarantine",
+      "what": "C:\\Users\\Public: 2 file(s)",
+      "bytes": 13,
+      "reason": "Programs, scripts, macro documents and disk images are kept out (quarantine)."
+    },
+    {
+      "category": "quarantine",
+      "what": "C:\\Tools: 1 file(s)",
+      "bytes": 4,
+      "reason": "Programs, scripts, macro documents and disk images are kept out (quarantine)."
+    },
+    {
+      "category": "windows",
+      "what": "C:\\Users\\bob: 1 file(s)",
+      "bytes": 24576,
+      "reason": "A Windows settings file; settings move through the settings steps instead."
+    }
+  ],
+  "oldDisks": [
+    {
+      "name": "Old SSD",
+      "mediaType": "SSD",
+      "health": "Warning",
+      "wearPercent": 97
+    }
+  ],
+  "estimatedTime": "00:00:43.0061644",
+  "requiredBytes": 4515220685,
+  "freeBytes": 536870912000,
+  "fits": true,
+  "items": {},
+  "notes": [
+    "Programs, scripts, macro documents and disk images are kept out (quarantine); files that only look like pictures or documents are found during the copy.",
+    "The old disk reports a problem: copy the important folders first and do not use the old PC for anything else meanwhile."
+  ]
+}

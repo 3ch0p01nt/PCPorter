@@ -258,7 +258,8 @@ is passed where the manifest allows it. The rule format is documented; the owner
 ### 7.4 Windows settings (automatic, undo, applied to the signed-in user)
 Wallpaper, theme, accent, lock screen picture; Explorer options; mouse and keyboard; scaling (warn only); region,
 language, keyboards; accessibility (Narrator, magnifier, contrast, text size); user fonts; environment variables (merge;
-PATH appended, never replaced); mapped network drives (no stored passwords); network printers (local printers on the
+PATH appended, never replaced; not carried over: what Windows sets itself, the logon script, variables that make programs
+load other code, and values that look like a password or key, which are not even stored); mapped network drives (no stored passwords); network printers (local printers on the
 checklist); Wi-Fi profiles (**live only** for keys: `netsh wlan export key=clear` -> `add profile`; offline: profiles
 without keys + "re-enter the password"); hosts file (merge; entries that redirect well-known sites flagged, not
 restored); power plan; startup apps (installed ones only); non-Microsoft scheduled tasks (unsigned disabled until
@@ -277,11 +278,14 @@ resolution differs); sound scheme.
 ### 7.5 Best effort (automatic where Windows allows, else checklist)
 - Start pins: live backup -> `Export-StartLayout` JSON applied once through `ConfigureStartPins` (`applyOnce`, Pro+,
   Win11 24H2 + KB5062660 or later), journalled and removed after the first sign-in, like the taskbar XML; offline
-  backup, Home or older builds -> a list with icons (`start2.bin` is kept in the backup but never copied back).
+  backup, Home or older builds -> a checklist step with the taskbar pins list (`start2.bin` is undocumented, so it is
+  kept in the backup but neither read nor copied back). Export-StartLayout acts as the caller: only for the backed-up
+  user PCPorter runs as.
 - Taskbar pins (list + generated `TaskbarLayoutModification.xml` on Pro+, checklist on Home). The XML is a lasting
   policy that can replace the owner's own pins later: journalled, removed after the first sign-in applied it, and by undo.
 - Default apps (Windows blocks writing them: checklist with `ms-settings:defaultapps` and the old choices).
-- Desktop "photo": screenshots of the old desktop and Start menu beside the new one.
+- Desktop "photo": screenshots of the old desktop (PNG of the whole virtual screen, running old PC only, the user
+  PCPorter runs as) beside the new one; icon positions from the registry layout until 4.6 adds the IFolderView reader.
 
 ### 7.6 Browsers
 | Item | How |
@@ -303,7 +307,8 @@ Manager entries (names only, re-enter); printers to re-add.
 ### 7.8 Secrets folder (plain, decision 1.2)
 `secrets\`: Wi-Fi XML, browser password CSVs, PFX (+ password file), `.ssh`, `.gnupg`, vaults, wallets, VPN entries.
 - NTFS: owner-only ACL. exFAT: warning before backup, "Back up secrets" checkbox, and after restore "Delete the secrets
-  folder from the USB drive" (shows what will be deleted).
+  folder from the USB drive" (shows what will be deleted). The checkbox is the excludes' "secrets" category, so one
+  switch covers the file copy and the secrets item; `rasphone.pbk` is a SecretPaths kind (VPN connections).
 - Exports (`netsh`, PFX) are written into the case's private work folder and moved, never left in `%TEMP%`.
 - Undo copies of overwritten secrets are marked secret and deleted with the secrets folder.
 - Never in logs or reports: the canary test covers `files\`, `secrets\`, the undo store, logs, reports and case.db.

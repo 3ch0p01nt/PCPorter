@@ -80,6 +80,9 @@ public sealed partial class AppsItem(Func<BackupContext, IReadOnlyList<Installed
     public string Id => Folder;
     public ItemCategory Category => ItemCategory.Apps;
 
+    /// <summary>The apps as the last <see cref="Inventory"/> planned them (for the move plan preview).</summary>
+    public IReadOnlyList<AppEntry>? Planned => _planned;
+
     /// <summary>The old PC's apps from the inventory collector, winget catalog files only (winget is never started).</summary>
     static IReadOnlyList<InstalledApp> Collect(BackupContext context)
     {
