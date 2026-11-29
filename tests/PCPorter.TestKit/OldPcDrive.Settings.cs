@@ -42,7 +42,14 @@ public sealed partial class OldPcDrive
         .Key(@"Control Panel\International\User Profile\en-GB", k => k.Num("0809:00000809", 1))
         .Key(@"Control Panel\International\User Profile\de-DE", k => k.Num("0407:00000407", 2))
         .Key(@"Keyboard Layout\Preload", k => k.Str("1", "00000809").Str("2", "00000407"))
-        .Key(@"Keyboard Layout\Toggle", k => k.Str("Hotkey", "1"));
+        .Key(@"Keyboard Layout\Toggle", k => k.Str("Hotkey", "1"))
+        // 2.6e accessibility
+        .Key(@"Control Panel\Accessibility\StickyKeys", k => k.Str("Flags", "506"))
+        .Key(@"Control Panel\Accessibility\HighContrast", k => k.Str("Flags", "126").Str("High Contrast Scheme", "High Contrast Black"))
+        .Key(@"Software\Microsoft\Accessibility", k => k.Num("TextScaleFactor", 125))
+        .Key(@"Software\Microsoft\ScreenMagnifier", k => k.Num("Magnification", 200).Num("FollowCaret", 1))
+        .Key(@"Software\Microsoft\Narrator\NoRoam", k => k.Num("SpeechSpeed", 12))
+        .Key(@"Software\Microsoft\Windows NT\CurrentVersion\Accessibility", k => k.Str("Configuration", "magnifierpane"));
 
     /// <summary>The old PC's SYSTEM hive settings: two display configurations, the newer at 2560x1440.</summary>
     static RegSpec SystemSettings(RegSpec hive) => hive

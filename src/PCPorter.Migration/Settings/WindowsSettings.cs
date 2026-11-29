@@ -123,7 +123,25 @@ public static class WindowsSettings
         if (context.ControlSet()?.Open(@"Control\TimeZoneInformation")?.GetString("TimeZoneKeyName") is { Length: > 0 } zone) facts["timeZone"] = zone;
     });
 
-    public static IReadOnlyList<ISettingsGroup> Groups { get; } = [Appearance, Explorer, Input, Region];
+    /// <summary>Narrator, magnifier, contrast themes, text size, keyboard and mouse aids, and the tools that start at sign-in.</summary>
+    public static readonly RegistryGroup Accessibility = new("accessibility", "Accessibility",
+    [
+        new(Hive.NtUser, @"Control Panel\Accessibility", Depth: 2),
+        new(Hive.NtUser, @"Software\Microsoft\Accessibility", Depth: 1),
+        new(Hive.NtUser, @"Software\Microsoft\ScreenMagnifier"),
+        new(Hive.NtUser, @"Software\Microsoft\Narrator", Depth: 1),
+        new(Hive.NtUser, @"Software\Microsoft\Windows NT\CurrentVersion\Accessibility", ["Configuration"]),
+    ], (_, _, values, _, facts, _, _) =>
+    {
+        const string U = SettingsRead.UserLabel;
+        if (values.FirstOrDefault(v => v is { Key: U + @"\Software\Microsoft\Accessibility", Name: "TextScaleFactor" })?.Text is { } scale) facts["textSize"] = scale + "%";
+        if (values.FirstOrDefault(v => v is { Key: U + @"\Control Panel\Accessibility\HighContrast", Name: "Flags" })?.Text is { } flags && long.TryParse(flags, out var f))
+            facts["highContrast"] = (f & 1) != 0 ? "on" : "off";      // HCF_HIGHCONTRASTON
+        if (values.FirstOrDefault(v => v is { Name: "Configuration" } && v.Key.EndsWith(@"\Windows NT\CurrentVersion\Accessibility", StringComparison.Ordinal))?.Text is { Length: > 0 } tools)
+            facts["startsAtSignIn"] = tools;
+    });
+
+    public static IReadOnlyList<ISettingsGroup> Groups { get; } = [Appearance, Explorer, Input, Region, Accessibility];
 
     /// <summary>The jump list file that holds the Quick Access pins (an OLE compound file).</summary>
     public const string QuickAccessJumpList = @"AppData\Roaming\Microsoft\Windows\Recent\AutomaticDestinations\f01b4d95cf55d32a.automaticDestinations-ms";

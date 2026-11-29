@@ -1,0 +1,66 @@
+{
+  "group": "accessibility",
+  "users": [
+    {
+      "user": "bob",
+      "sid": "S-1-5-21-1111-2222-3333-1001",
+      "values": [
+        {
+          "key": "HKCU\\Control Panel\\Accessibility\\HighContrast",
+          "name": "Flags",
+          "type": "string",
+          "text": "126"
+        },
+        {
+          "key": "HKCU\\Control Panel\\Accessibility\\HighContrast",
+          "name": "High Contrast Scheme",
+          "type": "string",
+          "text": "High Contrast Black"
+        },
+        {
+          "key": "HKCU\\Control Panel\\Accessibility\\StickyKeys",
+          "name": "Flags",
+          "type": "string",
+          "text": "506"
+        },
+        {
+          "key": "HKCU\\Software\\Microsoft\\Accessibility",
+          "name": "TextScaleFactor",
+          "type": "d-word",
+          "text": "125"
+        },
+        {
+          "key": "HKCU\\Software\\Microsoft\\ScreenMagnifier",
+          "name": "FollowCaret",
+          "type": "d-word",
+          "text": "1"
+        },
+        {
+          "key": "HKCU\\Software\\Microsoft\\ScreenMagnifier",
+          "name": "Magnification",
+          "type": "d-word",
+          "text": "200"
+        },
+        {
+          "key": "HKCU\\Software\\Microsoft\\Narrator\\NoRoam",
+          "name": "SpeechSpeed",
+          "type": "d-word",
+          "text": "12"
+        },
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows NT\\CurrentVersion\\Accessibility",
+          "name": "Configuration",
+          "type": "string",
+          "text": "magnifierpane"
+        }
+      ],
+      "facts": {
+        "highContrast": "off",
+        "startsAtSignIn": "magnifierpane",
+        "textSize": "125%"
+      }
+    }
+  ],
+  "machine": [],
+  "notes": []
+}
