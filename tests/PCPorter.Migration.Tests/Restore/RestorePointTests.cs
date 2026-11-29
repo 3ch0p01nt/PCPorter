@@ -110,6 +110,13 @@ public sealed class RestorePointTests : IDisposable
     }
 
     [Fact]
+    public void Real_restore_points_and_real_folders_are_refused_inside_a_test_run()
+    {
+        Assert.Throws<InvalidOperationException>(() => new WindowsRestorePoints());
+        Assert.Throws<InvalidOperationException>(() => RestorePaths.ForThisPc());
+    }
+
+    [Fact]
     public void Continued_after_a_crash_that_left_the_value_at_zero_it_still_ends_absent()
     {
         var fake = new FakeTargetSystem();

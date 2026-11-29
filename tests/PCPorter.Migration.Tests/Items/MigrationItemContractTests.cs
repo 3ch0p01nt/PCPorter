@@ -32,6 +32,7 @@ public sealed class MigrationItemContractTests : IDisposable
     {
         public string Id => "wallpaper";
         public ItemCategory Category => ItemCategory.Settings;
+        public RestorePhase Phase => RestorePhase.Settings;
         public int CopiedRowsSeenByInventory = -1;
         public IReadOnlyList<PlanEntry>? Selected;
 

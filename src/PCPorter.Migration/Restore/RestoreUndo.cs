@@ -22,6 +22,9 @@ public sealed record UndoServices
 /// that was not is removed, with the registry key and the folders its change created; an item's own record goes to
 /// the item's Undo. Each row is marked undone as it is done, so an undo
 /// that stops halfway (or a row that fails) is finished by the next one.
+/// Rolling back one action (before it is retried) takes back its values and files only: a key or folder it created
+/// may hold what later actions wrote, so its row is kept as a structure row in its place, and the whole run's undo
+/// removes it in order. A folder that still holds something then (the owner's own files) is left.
 /// </summary>
 public static class RestoreUndo
 {
@@ -37,6 +40,12 @@ public static class RestoreUndo
             ct.ThrowIfCancellationRequested();
             try
             {
+                if (actionId is not null && Structure(row.Step) is { } kept)
+                {
+                    Revert(row.Step with { CreatedKey = null, CreatedFolders = null }, store, target, services, ct);
+                    journal.Replace(row.Seq, kept);
+                    continue;
+                }
                 Revert(row.Step, store, target, services, ct);
                 journal.Mark(row.Seq, RowState.Undone);
                 undone++;
@@ -50,10 +59,20 @@ public static class RestoreUndo
         return new UndoResult(undone, failures);
     }
 
+    /// <summary>The key and folders a value or file row created, as a row of their own; null when it created none.</summary>
+    static JournalStep? Structure(JournalStep s) =>
+        s.Kind is JournalStep.Value or JournalStep.File or JournalStep.Structure && (s.CreatedKey is not null || s.CreatedFolders is { Count: > 0 })
+            ? new JournalStep(JournalStep.Structure, s.Target) { Root = s.Root, CreatedKey = s.CreatedKey, CreatedFolders = s.CreatedFolders }
+            : null;
+
     static void Revert(JournalStep s, UndoStore store, ITargetSystem target, UndoServices services, CancellationToken ct)
     {
         switch (s.Kind)
         {
+            case JournalStep.Structure:
+                foreach (var folder in s.CreatedFolders ?? []) target.DeleteEmptyFolder(folder);
+                if (s is { Root: { } r, CreatedKey: { } k }) target.DeleteKey(r, k);
+                break;
             case JournalStep.Value:
                 var (root, key, name) = (s.Root!.Value, s.Key!, s.Name!);
                 if (s.Existed) target.SetValue(root, key, name, store.ReadValue(s.Copy!));

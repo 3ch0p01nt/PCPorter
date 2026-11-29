@@ -25,6 +25,8 @@ public enum RowState { Pending, Done, Undone, Settled }
 public sealed record JournalStep(string Kind, string Target)
 {
     public const string Value = "value", File = "file", Owner = "owner", Zone = "zone", Call = "call", Task = "task", Bin = "bin", Item = "item";
+    /// <summary>Only the key and folders an action created, kept in place when that action was rolled back to be retried.</summary>
+    public const string Structure = "structure";
 
     public string? Copy { get; init; }
     public bool Existed { get; init; }
@@ -152,6 +154,12 @@ public sealed class RestoreJournal : IDisposable
     public void Mark(long seq, RowState state)
     {
         lock (_gate) Write("UPDATE rows SET state = $s WHERE seq = $q", ("$s", state.ToString().ToLowerInvariant()), ("$q", seq));
+    }
+
+    /// <summary>Rewrites a row's step in place (it keeps its position for undo).</summary>
+    public void Replace(long seq, JournalStep step)
+    {
+        lock (_gate) Write("UPDATE rows SET step = $s WHERE seq = $q", ("$s", JsonSerializer.Serialize(step, Json)), ("$q", seq));
     }
 
     public IReadOnlyList<JournalRow> Rows()

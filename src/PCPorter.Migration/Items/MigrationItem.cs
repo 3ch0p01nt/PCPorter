@@ -88,8 +88,13 @@ public sealed record RestoreAction(string ItemId, string Key, string Label, stri
 /// <summary>What undoes one restored action (journalled before the next action starts).</summary>
 public sealed record UndoRecord(string ItemId, string Key, string Json);
 
+/// <param name="Undo">What only the item can take back (a caller operation, an app install); its changes through the
+/// target are journalled and undone by the run itself. Null when there is nothing more.</param>
 public sealed record ActionResult(bool Ok, string? Error, UndoRecord? Undo)
 {
+    /// <summary>What the owner should know about a done action (an owner that could not be set, a file kept under another name).</summary>
+    public IReadOnlyList<string> Notes { get; init; } = [];
+
     public static ActionResult Done(UndoRecord undo) => new(true, null, undo);
     public static ActionResult Failed(string error) => new(false, error, null);
 }
@@ -104,9 +109,17 @@ public interface IRestorePreview
     IReadOnlyList<RestoreAction> Preview(RestoreContext context, CancellationToken ct);
 }
 
+/// <summary>
+/// When an item's actions run (plan 8 "Order"), after the restore point and the pre-scan's findings: apps, per-app data
+/// (after the apps are installed), files, Windows settings, shortcuts, best-effort items, the checklist.
+/// </summary>
+public enum RestorePhase { Apps, AppData, Files, Settings, Shortcuts, BestEffort, Checklist }
+
 /// <summary>The restore half (Phase 4): the preview, the restore of one action, its undo.</summary>
 public interface IRestoreItem : IRestorePreview
 {
+    RestorePhase Phase { get; }
+
     ActionResult Restore(RestoreContext context, RestoreAction action, CancellationToken ct);
     void Undo(RestoreContext context, UndoRecord undo, CancellationToken ct);
 }
