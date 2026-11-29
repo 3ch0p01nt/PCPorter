@@ -71,6 +71,8 @@ public sealed record RestoreRunResult(string RunId, RunState State, RestorePoint
     public bool WaitingForSignIn { get; init; }
     /// <summary>What went wrong taking back the one-time policies after the sign-in (they stay; Continue tries again).</summary>
     public IReadOnlyList<string> Problems { get; init; } = [];
+    /// <summary>Migration.html and the checklists in the run's folder, and what could not be written.</summary>
+    public Reports.PagesResult? Pages { get; init; }
     public int Done => Actions.Count(a => a.Status == ActionStatus.Done);
     public int Failed => Actions.Count(a => a.Status == ActionStatus.Failed);
     public int Skipped => Actions.Count(a => a.Status == ActionStatus.Skipped);
@@ -186,7 +188,8 @@ public sealed class RestoreRun(RestoreRunOptions options)
             }
         }
         catch (OperationCanceledException) { stopped = true; }
-        return new RestoreRunResult(runId, journal.State, point, journal.Actions(), stopped) { SignIn = signIn, WaitingForSignIn = waiting, Problems = problems };
+        var pages = Reports.RestorePages.Write(options.Paths.RunFolder(runId), runId, journal, context.Backup, options.Time.GetUtcNow());
+        return new RestoreRunResult(runId, journal.State, point, journal.Actions(), stopped) { SignIn = signIn, WaitingForSignIn = waiting, Problems = problems, Pages = pages };
     }
 
     bool Runs(JournalAction a) => a.Status is ActionStatus.Planned or ActionStatus.Pending || (options.RetryFailed && a.Status == ActionStatus.Failed);
@@ -277,6 +280,7 @@ public static class RestoreRuns
         {
             journal.State = RunState.Undone;
             store.Delete();
+            Reports.RestorePages.Refresh(paths.RunFolder(runId), runId, journal);
         }
         return r;
     }

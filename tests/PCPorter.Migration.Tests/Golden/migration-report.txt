@@ -1,0 +1,121 @@
+i
+Restore onto this PC
+Almost done: sign out and back in
+One last group of settings is applied when you sign in again (Windows would overwrite it otherwise). PCPorter opens by itself after you sign in.
+80 steps done
+0 steps skipped
+0 problems
+Started <time>
+Run <run>
+To do
+[Waiting] Sign out and sign in again: Then PCPorter opens by itself and applies the last settings (desktop icon positions, the one-time Start and taskbar layout).
+[To do] Do the manual steps: Sign-ins, licences and what cannot move.
+Open the checklist
+[To do] Delete the secrets folder from the backup drive: It holds Wi-Fi passwords and keys that anyone with the drive could read. PCPorter shows what is deleted before it deletes it.
+What moved
+Apps
+6 done, 0 skipped, 0 failed.
+[Done] 7-Zip 26.06 (x64 edition)
+[Done] Contoso Updater 7
+[Done] Family Photos
+[Done] Family Photos
+[Done] Family Photos
+[Done] IDA Freeware 8.4
+App data
+11 done, 0 skipped, 0 failed.
+[Done] Hollow Knight (bob): 1 file(s) and 3 setting(s) of Hollow Knight put back (undo brings back the new install's own).
+[Done] Git (your name, email and settings) (bob): 1 file(s) and 0 setting(s) of Git (your name, email and settings) put back (undo brings back the new install's own).
+[Done] Media Player playlists (bob): 1 file(s) and 0 setting(s) of Media Player playlists put back (undo brings back the new install's own).
+[Done] Microsoft Office (custom dictionary and templates) (bob): 2 file(s) and 0 setting(s) of Microsoft Office (custom dictionary and templates) put back (undo brings back the new install's own).
+[Done] OneNote (notebooks kept on this PC) (bob): 1 file(s) and 0 setting(s) of OneNote (notebooks kept on this PC) put back (undo brings back the new install's own).
+[Done] Outlook (signatures and data files) (bob): 3 file(s) and 0 setting(s) of Outlook (signatures and data files) put back (undo brings back the new install's own).
+[Done] PowerToys (settings backup) (bob): 1 file(s) and 0 setting(s) of PowerToys (settings backup) put back (undo brings back the new install's own).
+[Done] SSH keys and settings (kept in the secrets folder) (bob): 3 file(s) and 0 setting(s) of SSH keys and settings (kept in the secrets folder) put back (undo brings back the new install's own).
+[Done] Sticky Notes (bob): 1 file(s) and 0 setting(s) of Sticky Notes put back (undo brings back the new install's own).
+[Done] Thunderbird (profile with mail, accounts and address books) (bob): 2 file(s) and 0 setting(s) of Thunderbird (profile with mail, accounts and address books) put back (undo brings back the new install's own).
+[Done] VLC media player (settings and playlists) (bob): 2 file(s) and 0 setting(s) of VLC media player (settings and playlists) put back (undo brings back the new install's own).
+Files
+30 done, 0 skipped, 0 failed.
+[Done] C:\Users\dennis\.gitconfig: Already on this PC (C:\Users\dennis\.gitconfig).
+[Done] C:\Users\dennis\AppData\Local\Microsoft\Outlook\archive.pst: Already on this PC (C:\Users\dennis\AppData\Local\Microsoft\Outlook\archive.pst).
+[Done] C:\Users\dennis\AppData\Local\Packages\Microsoft.MicrosoftStickyNotes_8wekyb3d8bbwe\LocalState\plum.sqlite: Already on this PC (C:\Users\dennis\AppData\Local\Packages\Microsoft.MicrosoftStickyNotes_8wekyb3d8bbwe\LocalState\plum.sqlite).
+[Done] C:\Users\dennis\AppData\LocalLow\Team Cherry\Hollow Knight\user1.dat: Already on this PC (C:\Users\dennis\AppData\LocalLow\Team Cherry\Hollow Knight\user1.dat).
+[Done] C:\Users\dennis\AppData\Roaming\Microsoft\Signatures\Work.htm: Already on this PC (C:\Users\dennis\AppData\Roaming\Microsoft\Signatures\Work.htm).
+[Done] C:\Users\dennis\AppData\Roaming\Microsoft\UProof\CUSTOM.DIC: Already on this PC (C:\Users\dennis\AppData\Roaming\Microsoft\UProof\CUSTOM.DIC).
+[Done] C:\Users\dennis\AppData\Roaming\Microsoft\Windows\Recent\AutomaticDestinations\f01b4d95cf55d32a.automaticDestinations-ms
+[Done] C:\Users\dennis\AppData\Roaming\Thunderbird\profiles.ini: Already on this PC (C:\Users\dennis\AppData\Roaming\Thunderbird\profiles.ini).
+[Done] C:\Users\dennis\AppData\Roaming\Thunderbird\Profiles\abcd.default\Mail\Local Folders\Inbox: Already on this PC (C:\Users\dennis\AppData\Roaming\Thunderbird\Profiles\abcd.default\Mail\Local Folders\Inbox).
+[Done] C:\Users\dennis\AppData\Roaming\vlc\ml.xspf: Already on this PC (C:\Users\dennis\AppData\Roaming\vlc\ml.xspf).
+[Done] C:\Users\dennis\AppData\Roaming\vlc\vlcrc: Already on this PC (C:\Users\dennis\AppData\Roaming\vlc\vlcrc).
+[Done] C:\Users\dennis\Desktop\report (shortcut copy).docx
+[Done] C:\Users\dennis\Documents\Résumé 履歴書.txt
+[Done] C:\Users\dennis\Documents\aux.txt
+[Done] C:\Users\dennis\Documents\draft
+[Done] C:\Users\dennis\Documents\notes.
+[Done] C:\Users\dennis\Documents\Archive\aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\cccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\dddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\deep-note.txt
+[Done] C:\Users\dennis\Documents\Custom Office Templates\Letter.dotx: Already on this PC (C:\Users\dennis\Documents\Custom Office Templates\Letter.dotx).
+[Done] C:\Users\dennis\Documents\My Games\Racer\profile.cfg
+[Done] C:\Users\dennis\Documents\OneNote Notebooks\Home\Recipes.one: Already on this PC (C:\Users\dennis\Documents\OneNote Notebooks\Home\Recipes.one).
+[Done] C:\Users\dennis\Documents\Outlook Files\bob.pst: Already on this PC (C:\Users\dennis\Documents\Outlook Files\bob.pst).
+[Done] C:\Users\dennis\Documents\PowerToys\Backup\settings_133.ptb: Already on this PC (C:\Users\dennis\Documents\PowerToys\Backup\settings_133.ptb).
+[Done] C:\Users\dennis\Documents\wsl\Makefile
+[Done] C:\Users\dennis\Documents\wsl\makefile: A different file was there; both are kept, this one as "makefile (old PC)".
+[Done] C:\Users\dennis\Downloads\guide.pdf
+[Done] C:\Users\dennis\Downloads\photos.zip
+[Done] C:\Users\dennis\Music\Playlists\Road trip.wpl: Already on this PC (C:\Users\dennis\Music\Playlists\Road trip.wpl).
+[Done] C:\Users\dennis\Music\Sounds\chime.wav
+[Done] C:\Users\dennis\Pictures\Wallpapers\lake.jpg
+[Done] C:\Users\dennis\Saved Games\Contoso Quest\slot1.sav
+Windows settings
+14 done, 0 skipped, 0 failed.
+[Done] Appearance (bob): 12 setting(s) restored. Scaling was 125% on the old PC; it is not changed here (it depends on this screen): Settings > System > Display.
+[Done] Explorer and desktop icons (bob): 10 setting(s) restored. The Quick Access pins are back; Explorer shows them after you sign out and in again. The desktop icon positions are put back by the sign-in step (Explorer rewrites them when you sign out). Explorer's options take effect after you sign out and in again.
+[Done] Mouse and keyboard (bob): 14 setting(s) restored. The pointer scheme "Windows Black" is set; a scheme with its own pointer files needs them installed again. Mouse and keyboard settings take effect the next time you sign in.
+[Done] Region, languages and keyboards (bob): 12 setting(s) restored. Languages on the old PC: en-GB, de-DE. A language this PC does not have yet: add it in Settings > Time & language > Language & region. Formats and keyboards take effect the next time you sign in.
+[Done] Accessibility (bob): 8 setting(s) restored. Text size 125% is set. Accessibility settings take effect the next time you sign in.
+[Done] Environment variables (bob): 2 variable(s) added or extended, 0 kept as they are. Programs started after you sign in again see them. GITHUB_TOKEN looked like a password or key and was not kept: set it again by hand. 2 folder(s) of the old PC added at the end of Path.
+[Done] Environment variables (this PC): 2 variable(s) added or extended, 0 kept as they are. Programs started after you sign in again see them. 3 folder(s) of the old PC added at the end of Path.
+[Done] Fonts (bob): 3 font(s) installed for you; they show in apps after you sign in again. Bad (TrueType): Not a valid font file, or it could not be read. Gone (TrueType): The file is missing. readme.txt: Only TrueType and OpenType fonts (.ttf, .otf, .ttc) are carried over.
+[Done] Power plan (this PC): The old PC used its own power plan "Quiet": make it again in Control Panel > Power Options (PCPorter does not recreate custom plans).
+[Done] Sound scheme (bob): 4 sound setting(s) restored, 1 sound file(s) put back; they play from your next sign-in. Sound scheme: Changed by you.
+[Done] Startup apps and scheduled tasks: 0 startup app(s) and 0 task(s) restored (only for apps that are on this PC). Sync: its command held a password; set it up again by hand. Updater: C:\Users\bob\AppData\Roaming\x7f3kq9zpw.exe is not on this PC (the app was not installed). run.bat: C:\Users\bob\Music\Start\run.bat is not on this PC (the app was not installed). Task \Backup: C:\Program Files\Backup\backup.exe is not on this PC (the app was not installed). Task \Leftover: its program is unknown; not carried over. Task \Updater: flagged on the old PC (This scheduled task is hidden from Task Scheduler (its task file or its security information is missing).); not carried over.
+[Done] Network drives, printers, VPN and hosts: Drive Z: is mapped to \\nas\photos again; it connects when you sign in (enter its password if Windows asks). Printer "Office Laser" was connected to the old PC itself: add it here in Settings > Bluetooth & devices > Printers (its maker's driver may be needed). 3 VPN connection(s) come back with the secrets (their passwords are entered again). hosts: 203.0.113.9 www.paypal.com paypal.com was not carried over (Points www.paypal.com elsewhere: not carried over.) 2 line(s) of the old PC's hosts file added.
+[Done] Start and taskbar pins (bob): Start pins could not be carried over (they come only from the running old PC): pin your apps to Start again. Taskbar: 1 pin(s) come back the next time you sign in; PCPorter then removes the layout setting, so you can change them freely. Pin these to the taskbar again once their apps are installed: Family Photos.
+[Done] Default apps (bob): Windows does not let programs choose your default apps: pick them in Settings > Apps > Default apps. On the old PC: http links: Google Chrome; .pdf files: Adobe Acrobat.
+Wi-Fi, keys and other secrets
+11 done, 0 skipped, 0 failed.
+[Done] C:\Users\dennis\.ssh\config: Already on this PC (C:\Users\dennis\.ssh\config).
+[Done] C:\Users\dennis\.ssh\id_ed25519: Already on this PC (C:\Users\dennis\.ssh\id_ed25519).
+[Done] C:\Users\dennis\.ssh\id_rsa: Already on this PC (C:\Users\dennis\.ssh\id_rsa).
+[Done] C:\Users\dennis\AppData\Roaming\Microsoft\Network\Connections\Pbk\rasphone.pbk
+[Done] C:\Users\dennis\Documents\Passwords.kdbx
+[Done] C:\Users\dennis\Documents\Vault.kdbx
+[Done] Wi-Fi "HomeWiFi": Enter the password of "HomeWiFi" when you connect.
+[Done] Wi-Fi "Home WiFi": Enter the password of "Home WiFi" when you connect.
+[Done] Wi-Fi "CafeFree"
+[Done] VPN connections (bob): These VPN connections are already on this PC.
+[Done] VPN connections (all users): 1 VPN connection(s) added (Office); enter their passwords when you connect.
+Browsers
+4 done, 0 skipped, 0 failed.
+[Done] 1 bookmark(s) into Firefox (bob, default-release): The bookmarks file is C:\Users\dennis\AppData\Roaming\PCPorter\From old PC\Bookmarks\bookmarks-Firefox-default-release.html. The browser is not installed here yet. You imported them.
+[Done] 2 bookmark(s) into Google Chrome (bob, Bob): The bookmarks file is C:\Users\dennis\AppData\Roaming\PCPorter\From old PC\Bookmarks\bookmarks-Google-Chrome-Bob.html. You imported them.
+[Done] Passwords exported from Chrome or Edge (bob, Chrome Passwords.csv): The passwords were imported; the temporary file is deleted.
+[Done] Passwords exported from Chrome or Edge (bob, Edge Passwords.csv): The passwords were imported; the temporary file is deleted.
+Shortcuts
+4 done, 0 skipped, 0 failed.
+[Done] C:\Users\dennis\AppData\Roaming\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar\Family Photos.lnk: Not restored: C:\Program Files\Family Photos\photos.exe is not on this PC (the app was not installed).
+[Done] C:\Users\dennis\AppData\Roaming\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar\File Explorer.lnk: Not restored: C:\Windows\explorer.exe is not on this PC (the app was not installed).
+[Done] C:\Users\dennis\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\PortaTool.lnk: Not restored: C:\Tools\PortaTool\porta.exe is not on this PC (the app was not installed).
+[Done] C:\Users\dennis\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Python 3.12 (64-bit).lnk: Not restored: C:\Users\bob\AppData\Local\Programs\Python\Python312\python.exe is not on this PC (the app was not installed).
+Users
+Old user | Where their files and settings went
+bob | Into an account of this PC
+Safety
+[Note] Restore point: No restore point was asked for. Undo comes from PCPorter's journal only.
+[Note] Virus check of the backup: No Defender check was run for this restore.
+[Note] Undo: PCPorter can undo this restore: Move to my new PC > Results > Undo. Apps it installed are uninstalled only if you ask.
+Next
+Do the manual steps: CHECKLIST.html.
+Use "Did we miss anything?" in PCPorter to compare this PC with the backup.
+Before you wipe the old PC, go through BEFORE-YOU-WIPE.html.
+Made by PCPorter on this PC. Nothing was sent anywhere; this page needs no internet.

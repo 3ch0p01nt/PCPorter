@@ -16,7 +16,7 @@ public sealed record BackupJobResult(PreflightResult Preflight, BackupRunResult?
     public bool Complete => Run is { Pause: null, Cancelled: false, Failed: 0 } r && r.Verify?.Ok != false && Items.All(i => i.Ok);
 
     /// <summary>The pages written into the backup folder (Backup.html and the manual path), and what could not be written.</summary>
-    public Reports.BackupPagesResult? Pages { get; init; }
+    public Reports.PagesResult? Pages { get; init; }
 }
 
 /// <summary>

@@ -109,7 +109,7 @@ public static partial class MovePageRules
     /// <summary>Times, run ids and the given folders replaced; a check that nothing of this PC (user, machine name) is left.</summary>
     public static string Scrub(string text, params (string Text, string As)[] scrub)
     {
-        foreach (var (t, a) in scrub.OrderByDescending(x => x.Text.Length)) text = text.Replace(t, a, StringComparison.OrdinalIgnoreCase);
+        foreach (var (t, a) in scrub.Where(x => x.Text.Length > 0).OrderByDescending(x => x.Text.Length)) text = text.Replace(t, a, StringComparison.OrdinalIgnoreCase);
         text = Time().Replace(text, "<time>");
         text = RunId().Replace(text, "<run>");
         text = text.Replace(PCPorter.Core.AppInfo.Version, "<version>", StringComparison.Ordinal);

@@ -50,10 +50,12 @@ public static class MovePage
     }
 
     /// <summary>One row: its label from <paramref name="mark"/>, a title, text and an optional "Why is this here?" detail.</summary>
-    public static string Row(Mark mark, string title, string? text, string? detail = null)
+    /// <param name="linkHtml">A link made by PCPorter itself (<see cref="SettingsLink"/>, a page beside this one), shown under the text.</param>
+    public static string Row(Mark mark, string title, string? text, string? detail = null, string? linkHtml = null)
     {
         var sb = new StringBuilder($"<div class=\"row {Cls(mark)}\" data-mark=\"{mark}\"><span class=\"chip {Cls(mark)}\">{Label(mark)}</span><div><b>{E(title)}</b>");
         if (!string.IsNullOrWhiteSpace(text)) sb.Append($"<p>{E(text)}</p>");
+        if (!string.IsNullOrEmpty(linkHtml)) sb.Append($"<p>{linkHtml}</p>");
         if (!string.IsNullOrWhiteSpace(detail)) sb.Append($"<details><summary>Details</summary><p>{E(detail)}</p></details>");
         return sb.Append("</div></div>").ToString();
     }

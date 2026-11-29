@@ -5,7 +5,7 @@ namespace PCPorter.Migration.Reports;
 
 /// <param name="Written">The pages written (full paths).</param>
 /// <param name="Problems">What could not be written, in plain words (the backup itself is fine).</param>
-public sealed record BackupPagesResult(IReadOnlyList<string> Written, IReadOnlyList<string> Problems);
+public sealed record PagesResult(IReadOnlyList<string> Written, IReadOnlyList<string> Problems);
 
 /// <summary>
 /// The pages a backup leaves in its folder (plan 5.1 pipeline: "verify -> Backup.html, HOW-TO-RESTORE.txt, winget
@@ -14,7 +14,7 @@ public sealed record BackupPagesResult(IReadOnlyList<string> Written, IReadOnlyL
 /// </summary>
 public static class BackupPages
 {
-    public static BackupPagesResult Write(string backupFolder, BackupJobResult job, DateTimeOffset now)
+    public static PagesResult Write(string backupFolder, BackupJobResult job, DateTimeOffset now)
     {
         var written = new List<string>();
         var problems = new List<string>();
