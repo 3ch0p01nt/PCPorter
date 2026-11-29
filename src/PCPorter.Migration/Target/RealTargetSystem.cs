@@ -181,6 +181,24 @@ public sealed class RealTargetSystem : ITargetSystem, IDisposable
         return h is not null;
     }
 
+    /// <summary>
+    /// Test mode only: a machine value as Windows itself has it (edition, build, App Paths), which a restore may read but
+    /// never write (it is not on the allowlist), planted into the private machine hive.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">Not a redirected test target.</exception>
+    internal void PlantMachineValue(string key, string name, TargetValue value)
+    {
+        if (!IsRedirected) throw new InvalidOperationException("Only a redirected test target is planted.");
+        TargetRules.CheckKey(RegistryRoot.Machine, key, write: false);
+        int rc = RegCreateKeyEx(_roots[(int)RegistryRoot.Machine], key, 0, null, CreateOptions, KeyAllAccess | KeyWow64_64, IntPtr.Zero, out var h, out _);
+        using (h)
+        {
+            if (rc != ErrorSuccess) throw Fail("create", key, rc);
+            rc = RegSetValueEx(h, name, 0, FromRegType(value.Type)!.Value, value.Data, value.Data.Length);
+            if (rc != ErrorSuccess) throw Fail("write", key, rc);
+        }
+    }
+
     public void SetValue(RegistryRoot root, string key, string name, TargetValue value)
     {
         Record(TargetOpKind.Registry, "set-value", $@"{root}\{key}\{name}", true, () =>
