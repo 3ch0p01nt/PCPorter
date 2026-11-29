@@ -107,6 +107,8 @@ Shortcuts
 [Done] C:\Users\dennis\AppData\Roaming\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar\File Explorer.lnk: Not restored: C:\Windows\explorer.exe is not on this PC (the app was not installed).
 [Done] C:\Users\dennis\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\PortaTool.lnk: Not restored: C:\Tools\PortaTool\porta.exe is not on this PC (the app was not installed).
 [Done] C:\Users\dennis\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Python 3.12 (64-bit).lnk: Not restored: C:\Users\bob\AppData\Local\Programs\Python\Python312\python.exe is not on this PC (the app was not installed).
+Did we miss anything?
+Not checked yet: use "Did we miss anything?" in PCPorter to compare this PC with the backup.
 Users
 Old user | Where their files and settings went
 bob | Into an account of this PC

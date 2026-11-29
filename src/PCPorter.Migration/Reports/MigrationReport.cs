@@ -15,6 +15,8 @@ public sealed record MigrationReportFacts
     public bool SecretsDeleted { get; init; }
     /// <summary>The backup kept secrets (Wi-Fi passwords, keys) that are still on the drive.</summary>
     public bool SecretsOnDrive { get; init; }
+    /// <summary>"Did we miss anything?" when it was run (task 5.5).</summary>
+    public MissCheckResult? Miss { get; init; }
 }
 
 /// <summary>
@@ -30,7 +32,7 @@ public static class MigrationReport
     const int MaxRowsPerItem = 60;
 
     static readonly (string Id, string Title)[] Sections =
-        [("summary", "Summary"), ("todo", "To do"), ("items", "What moved"), ("users", "Users"), ("safety", "Safety"), ("next", "Next")];
+        [("summary", "Summary"), ("todo", "To do"), ("items", "What moved"), ("missed", "Did we miss anything?"), ("users", "Users"), ("safety", "Safety"), ("next", "Next")];
 
     static readonly string[] Order = [AppsItem.Folder, AppDataItem.ItemId, MigrationIds.Files, Settings.SettingsItem.ItemId, MigrationIds.Secrets,
         BrowsersItem.ItemId, AppShortcutsItem.ItemId, DesktopPhotoItem.ItemId, ChecklistItem.ItemId];
@@ -102,6 +104,18 @@ public static class MigrationReport
         }
         h.Append("</section>");
 
+        // Did we miss anything?
+        h.Append("<section id=\"missed\"><h2>Did we miss anything?</h2>");
+        if (facts.Miss is not { } miss) h.Append("<p class=\"muted\">Not checked yet: use \"Did we miss anything?\" in PCPorter to compare this PC with the backup.</p>");
+        else
+        {
+            h.Append(miss.Missing == 0 ? "<p class=\"ok\">Everything of the backup that PCPorter can check is on this PC.</p>"
+                : $"<p>{E($"{miss.Missing} thing(s) of the backup are not on this PC. Fix in PCPorter puts them back, or open the setting and do it by hand.")}</p>");
+            foreach (var r in miss.Rows.OrderBy(r => r.Here).ThenBy(r => r.Group, StringComparer.Ordinal))
+                h.Append(Row(r.Here ? Mark.Done : Mark.ToDo, $"{r.Group}: {r.Label}", r.Detail, linkHtml: r.Here ? null : SettingsLink(r.Setting)));
+        }
+        h.Append("</section>");
+
         // Users
         h.Append("<section id=\"users\"><h2>Users</h2>");
         if (pairs.Count == 0) h.Append("<p class=\"muted\">No users of the old PC were restored.</p>");
@@ -135,7 +149,7 @@ public static class MigrationReport
         // Next
         h.Append("<section id=\"next\"><h2>Next</h2><ol class=\"todo\">");
         if (facts.HasChecklist) h.Append($"<li>Do the manual steps: <a href=\"{MoveFiles.Checklist}\">{MoveFiles.Checklist}</a>.</li>");
-        h.Append("<li>Use \"Did we miss anything?\" in PCPorter to compare this PC with the backup.</li>");
+        if (facts.Miss is null) h.Append("<li>Use \"Did we miss anything?\" in PCPorter to compare this PC with the backup.</li>");
         h.Append($"<li>Before you wipe the old PC, go through <a href=\"{MoveFiles.BeforeYouWipe}\">{MoveFiles.BeforeYouWipe}</a>.</li>");
         h.Append("</ol></section>");
 

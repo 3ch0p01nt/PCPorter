@@ -9,7 +9,8 @@ namespace PCPorter.Migration.Reports;
 /// </summary>
 public static class RestorePages
 {
-    public static PagesResult Write(string runFolder, string runId, RestoreJournal journal, IBackupReader backup, DateTimeOffset now)
+    /// <param name="miss">"Did we miss anything?" when it was run (shown on Migration.html and counted on the before-you-wipe list).</param>
+    public static PagesResult Write(string runFolder, string runId, RestoreJournal journal, IBackupReader backup, DateTimeOffset now, MissCheckResult? miss = null)
     {
         var written = new List<string>();
         var problems = new List<string>();
@@ -22,7 +23,7 @@ public static class RestorePages
         var secrets = BackupReport.Read<SecretsPayload>(backup, MigrationIds.Secrets, SecretsItem.PayloadKey);
         var facts = new MigrationReportFacts
         {
-            Generated = now, HasChecklist = checklist is not null,
+            Generated = now, HasChecklist = checklist is not null, Miss = miss,
             SecretsDeleted = backup.Meta(SecretsCleanup.DeletedMeta) is not null,
             SecretsOnDrive = backup.Kind == BackupReaderKind.Folder && secrets is { Kept: true },
         };
