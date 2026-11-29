@@ -90,7 +90,11 @@ public static partial class Redactor
 
     public static string Redact(string? text) => Redact(text, MaskAll);
 
-    /// <summary>Caps <paramref name="text"/>, runs <paramref name="apply"/> on it and hides everything on a regex timeout.</summary>
+    /// <summary>
+    /// Caps <paramref name="text"/>, runs <paramref name="apply"/> on it and hides everything after two regex timeouts
+    /// in a row. The limit is wall-clock time, so one pause on a busy PC (other work, a garbage collection) can pass it
+    /// with no fault in the text; a pattern that really runs away on the text does so again, so one retry tells them apart.
+    /// </summary>
     internal static string Redact(string? text, Func<string, string> apply)
     {
         if (string.IsNullOrEmpty(text)) return text ?? "";
@@ -98,7 +102,11 @@ public static partial class Redactor
         var head = cut ? text[..MaxLength] : text;
         string masked;
         try { masked = apply(head); }
-        catch (RegexMatchTimeoutException) { return Unchecked; }
+        catch (RegexMatchTimeoutException)
+        {
+            try { masked = apply(head); }
+            catch (RegexMatchTimeoutException) { return Unchecked; }
+        }
         return cut ? masked + $" [... {text.Length - MaxLength} characters not shown]" : masked;
     }
 

@@ -112,6 +112,27 @@ public class RedactorTests
         Assert.DoesNotContain("tool", r);
     }
 
+    [Fact]
+    public void One_timeout_from_a_busy_PC_is_retried_and_the_masked_text_is_shown()
+    {
+        // A pause on a loaded PC (other work, a garbage collection) can pass the time limit once; a pattern that really
+        // runs away does so every time, so only a second timeout hides the value.
+        int calls = 0;
+        var r = Redactor.Redact("tool --pass Hunter2", s =>
+            ++calls == 1 ? throw new System.Text.RegularExpressions.RegexMatchTimeoutException() : s.Replace("Hunter2", "***"));
+        Assert.Equal("tool --pass ***", r);
+        Assert.Equal(2, calls);
+    }
+
+    [Fact]
+    public void Two_timeouts_in_a_row_hide_the_value_and_there_is_no_third_try()
+    {
+        int calls = 0;
+        var r = Redactor.Redact("tool --pass Hunter2", _ => { calls++; throw new System.Text.RegularExpressions.RegexMatchTimeoutException(); });
+        Assert.DoesNotContain("Hunter2", r);
+        Assert.Equal(2, calls);
+    }
+
     static string Repeat(string unit, int length)
     {
         var sb = new System.Text.StringBuilder(length + unit.Length);
