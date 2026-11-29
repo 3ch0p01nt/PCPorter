@@ -1,4 +1,3 @@
-using System.Reflection;
 using System.Runtime.InteropServices;
 using Microsoft.Win32;
 using Microsoft.Win32.SafeHandles;
@@ -64,7 +63,7 @@ public sealed class RealTargetSystem : ITargetSystem, IDisposable
     /// <exception cref="InvalidOperationException">Inside a test host (tests use <see cref="Redirected"/>), or a hive is not loaded.</exception>
     public static RealTargetSystem ForSignedInUser(string userSid, bool callerIsUser, Action<CallerOperation> caller, Action<TargetOperation>? log = null)
     {
-        if (InTestHost())
+        if (TestHost.Active)
             throw new InvalidOperationException("A restore onto this PC's real files and registry is refused inside a test run; tests use RealTargetSystem.Redirected.");
         if (!userSid.StartsWith("S-1-5-", StringComparison.Ordinal) || userSid.Any(c => !(char.IsAsciiDigit(c) || c is 'S' or '-')))
             throw new ArgumentException($"\"{userSid}\" is not a user SID.", nameof(userSid));
@@ -90,6 +89,7 @@ public sealed class RealTargetSystem : ITargetSystem, IDisposable
     {
         var full = Path.GetFullPath(root);
         var files = Directory.CreateDirectory(Path.Combine(full, "files")).FullName;
+        Directory.CreateDirectory(Path.Combine(files, "C"));                   // C: always exists
         var registry = Directory.CreateDirectory(Path.Combine(full, "registry")).FullName;
         var hives = new List<SafeRegistryHandle>();
         try
@@ -107,13 +107,48 @@ public sealed class RealTargetSystem : ITargetSystem, IDisposable
         return target;
     }
 
-    static bool InTestHost() =>
-        Assembly.GetEntryAssembly()?.GetName().Name is { } entry &&
-        (entry.Equals("testhost", StringComparison.OrdinalIgnoreCase) || entry.StartsWith("xunit", StringComparison.OrdinalIgnoreCase));
-
     public void Dispose()
     {
         foreach (var o in _owned) o.Dispose();
+    }
+
+    /// <summary>
+    /// Test mode only: the whole state as sorted lines, like the fake's snapshot (every file with its content hash, every
+    /// folder, every key and value of the three hives), so undo can be shown byte-identical on real files and hives.
+    /// </summary>
+    internal IReadOnlyList<string> SnapshotLines()
+    {
+        if (_fileRoot is null) throw new InvalidOperationException("Only the redirected test target can be snapshotted.");
+        var lines = new List<string>();
+        var options = new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint };
+        foreach (var f in Directory.EnumerateFiles(_fileRoot, "*", options))
+            using (var s = File.OpenRead(f))
+                lines.Add($"file {Path.GetRelativePath(_fileRoot, f).ToLowerInvariant()} {Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(s))}");
+        foreach (var d in Directory.EnumerateDirectories(_fileRoot, "*", options))
+            lines.Add($"folder {Path.GetRelativePath(_fileRoot, d).ToLowerInvariant()}");
+        for (int i = 0; i < _roots.Length; i++)
+        {
+            var root = RegistryKey.FromHandle(_roots[i], RegistryView.Registry64);           // not disposed: the handle stays ours
+            Dump(root, ((RegistryRoot)i).ToString(), lines);
+        }
+        lines.Sort(StringComparer.Ordinal);
+        return lines;
+    }
+
+    static void Dump(RegistryKey key, string path, List<string> lines)
+    {
+        var names = key.GetValueNames();
+        if (names.Length == 0 && key.SubKeyCount == 0) lines.Add($"reg {path.ToLowerInvariant()} = (key)");
+        foreach (var name in names)
+        {
+            var kind = key.GetValueKind(name);
+            var data = key.GetValue(name, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
+            var text = data switch { byte[] b => Convert.ToHexString(b), string[] m => string.Join("|", m), _ => Convert.ToString(data, System.Globalization.CultureInfo.InvariantCulture) };
+            lines.Add($@"reg {path.ToLowerInvariant()}\{name.ToLowerInvariant()} = {kind} {text}");
+        }
+        foreach (var sub in key.GetSubKeyNames())
+            using (var k = key.OpenSubKey(sub)!)
+                Dump(k, path + "\\" + sub, lines);
     }
 
     // ---- registry ----
