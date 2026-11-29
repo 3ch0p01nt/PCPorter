@@ -1,0 +1,49 @@
+{
+  "group": "sound",
+  "users": [
+    {
+      "user": "bob",
+      "sid": "S-1-5-21-1111-2222-3333-1001",
+      "values": [
+        {
+          "key": "HKCU\\AppEvents\\Schemes",
+          "name": "",
+          "type": "string",
+          "text": ".Current"
+        },
+        {
+          "key": "HKCU\\AppEvents\\Schemes\\Apps\\.Default\\.Default\\.Current",
+          "name": "",
+          "type": "expand-string",
+          "text": "%SystemRoot%\\media\\Windows Background.wav"
+        },
+        {
+          "key": "HKCU\\AppEvents\\Schemes\\Apps\\.Default\\SystemAsterisk\\.Current",
+          "name": "",
+          "type": "string",
+          "text": "C:\\Users\\bob\\Music\\Sounds\\chime.wav"
+        },
+        {
+          "key": "HKCU\\AppEvents\\Schemes\\Apps\\Explorer\\Navigating\\.Current",
+          "name": "",
+          "type": "string",
+          "text": ""
+        }
+      ],
+      "files": [
+        {
+          "role": "sound",
+          "originalPath": "C:\\Users\\bob\\Music\\Sounds\\chime.wav",
+          "storedAt": "settings\\sound\\bob\\01-chime.wav",
+          "size": 16,
+          "sha256": "d19d18a983a363cdce2d41623462760cd49b2b8f0694e2636037b5a10ee2e83d"
+        }
+      ],
+      "facts": {
+        "scheme": "Changed by you"
+      }
+    }
+  ],
+  "machine": [],
+  "notes": []
+}

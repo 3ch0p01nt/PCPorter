@@ -9,6 +9,8 @@ public sealed partial class OldPcDrive
 {
     public const string Wallpaper = @"C:\Users\bob\Pictures\Wallpapers\lake.jpg";
     public const string ThemeFile = @"C:\Users\bob\AppData\Local\Microsoft\Windows\Themes\Lake.theme";
+    public const string CustomSound = @"C:\Users\bob\Music\Sounds\chime.wav";
+    public const string QuietPlan = "6e0d5e5b-0000-4000-8000-00000000beef";
     public const string UserFonts = @"C:\Users\bob\AppData\Local\Microsoft\Windows\Fonts";
     public const string QuickAccessFile = @"C:\Users\bob\AppData\Roaming\Microsoft\Windows\Recent\AutomaticDestinations\f01b4d95cf55d32a.automaticDestinations-ms";
     public static readonly byte[] JpegBytes = [0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, (byte)'J', (byte)'F', (byte)'I', (byte)'F', 0x00, 0x01];
@@ -56,10 +58,22 @@ public sealed partial class OldPcDrive
             .Exp("TEMP", @"%USERPROFILE%\AppData\Local\Temp").Str("EDITOR", "code").Str("GITHUB_TOKEN", "ghp_" + Canary + "AAAAAAAAAAAAAAAAAAAA")
             .Str("COR_PROFILER", "{11111111-2222-3333-4444-555555555555}"))
         .Key(@"Software\Microsoft\Windows NT\CurrentVersion\Fonts", k => k.Str("Lato Regular (TrueType)", UserFonts + @"\Lato-Regular.ttf")
-            .Str("Fira Code (OpenType)", "FiraCode.otf").Str("Bad (TrueType)", UserFonts + @"\bad.ttf").Str("Gone (TrueType)", UserFonts + @"\gone.ttf"));
+            .Str("Fira Code (OpenType)", "FiraCode.otf").Str("Bad (TrueType)", UserFonts + @"\bad.ttf").Str("Gone (TrueType)", UserFonts + @"\gone.ttf"))
+        // 2.6g sound scheme: changed by bob, one custom sound
+        .Key(@"AppEvents\Schemes", k => k.Str("", ".Current"))
+        .Key(@"AppEvents\Schemes\Apps\.Default\.Default\.Current", k => k.Exp("", @"%SystemRoot%\media\Windows Background.wav"))
+        .Key(@"AppEvents\Schemes\Apps\.Default\.Default\.Default", k => k.Exp("", @"%SystemRoot%\media\Windows Background.wav"))
+        .Key(@"AppEvents\Schemes\Apps\.Default\SystemAsterisk\.Current", k => k.Str("", CustomSound))
+        .Key(@"AppEvents\Schemes\Apps\Explorer\Navigating\.Current", k => k.Str("", ""));
 
     /// <summary>The old PC's SYSTEM hive settings: two display configurations, the newer at 2560x1440.</summary>
     static RegSpec SystemSettings(RegSpec hive) => hive
+        .Key(@"ControlSet001\Control\Power\User\PowerSchemes", k => k.Str("ActivePowerScheme", QuietPlan))
+        .Key(@"ControlSet001\Control\Power\User\PowerSchemes\381b4222-f694-41f0-9685-ff5bb260df2e\238c9fa8-0aad-41ed-83f4-97be242c8f20\29f6c1db-86da-48c5-9fdb-f2b67b1f44da",
+            k => k.Num("ACSettingIndex", 1800))
+        .Key($@"ControlSet001\Control\Power\User\PowerSchemes\{QuietPlan}", k => k.Exp("FriendlyName", @"@%SystemRoot%\system32\powrprof.dll,-12,Quiet"))
+        .Key($@"ControlSet001\Control\Power\User\PowerSchemes\{QuietPlan}\238c9fa8-0aad-41ed-83f4-97be242c8f20\29f6c1db-86da-48c5-9fdb-f2b67b1f44da",
+            k => k.Num("ACSettingIndex", 3600).Num("DCSettingIndex", 600))
         .Key(@"ControlSet001\Control\Session Manager\Environment", k => k.Exp("Path", @"%SystemRoot%\system32;%SystemRoot%;C:\Tools\bin")
             .Exp("ComSpec", @"%SystemRoot%\system32\cmd.exe").Str("JAVA_HOME", @"C:\Program Files\Java\jdk-21").Str("NUMBER_OF_PROCESSORS", "8"))
         .Key(@"ControlSet001\Control\GraphicsDrivers\Configuration\SIMULATED_8086_0000_00000000_00020000_0^AAAA", k => k.QNum("Timestamp", 133000000000000000))
@@ -79,5 +93,6 @@ public sealed partial class OldPcDrive
         File.WriteAllBytes(Long(UserFonts + @"\Extra.ttc"), [.. "ttcf"u8, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02]);
         File.WriteAllBytes(Long(UserFonts + @"\bad.ttf"), [0x4D, 0x5A, 0x90, 0x00, 0x03, 0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0x00]);
         Raw(UserFonts + @"\readme.txt", "licence");
+        File.WriteAllBytes(Long(CustomSound), [.. "RIFF"u8, 0x24, 0x00, 0x00, 0x00, .. "WAVE"u8, .. "fmt "u8]);
     }
 }

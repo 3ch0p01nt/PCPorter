@@ -14,12 +14,12 @@ public sealed record RegPick(Hive Hive, string Path, string[]? Names = null, int
 public sealed class RegistryGroup(string id, string label, IReadOnlyList<RegPick> picks, RegistryGroup.Extra? extra = null,
     RegistryGroup.MachineExtra? machineExtra = null) : ISettingsGroup
 {
-    /// <summary>Adds files and facts for one user, given the values already read for them and the PC's facts.</summary>
-    public delegate void Extra(SettingsContext context, UserProfile user, IReadOnlyList<SettingValue> values, List<SettingFile> files,
+    /// <summary>Adds values, files and facts for one user, given the values already read for them and the PC's facts.</summary>
+    public delegate void Extra(SettingsContext context, UserProfile user, List<SettingValue> values, List<SettingFile> files,
         SortedDictionary<string, string> facts, IReadOnlyDictionary<string, string> machineFacts, IList<string> notes);
 
-    /// <summary>Adds facts about the PC (the display resolution).</summary>
-    public delegate void MachineExtra(SettingsContext context, SortedDictionary<string, string> facts, IList<string> notes);
+    /// <summary>Adds machine-wide values and facts (the display resolution, a custom power plan).</summary>
+    public delegate void MachineExtra(SettingsContext context, List<SettingValue> machine, SortedDictionary<string, string> facts, IList<string> notes);
 
     public string Id => id;
     public string Label => label;
@@ -30,8 +30,17 @@ public sealed class RegistryGroup(string id, string label, IReadOnlyList<RegPick
     public SettingsPayload ReadPayload(SettingsContext context, IList<string> notes, CancellationToken ct)
     {
         var own = new List<string>();
+        var machine = new List<SettingValue>();
+        var software = picks.Any(p => p.Hive == Hive.Software) ? context.OldPc.OpenHive(Hive.Software) : null;
+        var controlSet = picks.Any(p => p.Hive == Hive.System) ? context.ControlSet() : null;
+        foreach (var p in picks)
+        {
+            if (p.Hive == Hive.Software) SettingsRead.Values(machine, software, SettingsRead.SoftwareLabel, p.Path, p.Names, p.Depth);
+            else if (p.Hive == Hive.System) SettingsRead.Values(machine, controlSet, SettingsRead.SystemLabel, p.Path, p.Names, p.Depth);
+        }
         var machineFacts = new SortedDictionary<string, string>(StringComparer.Ordinal);
-        machineExtra?.Invoke(context, machineFacts, own);
+        machineExtra?.Invoke(context, machine, machineFacts, own);
+
         var users = new List<SettingsUser>();
         foreach (var user in context.Users)
         {
@@ -43,19 +52,12 @@ public sealed class RegistryGroup(string id, string label, IReadOnlyList<RegPick
             var files = new List<SettingFile>();
             var facts = new SortedDictionary<string, string>(StringComparer.Ordinal);
             extra?.Invoke(context, user, values, files, facts, machineFacts, own);
+            if (values.Count == 0 && files.Count == 0 && facts.Count == 0) continue;       // nothing of this group for them
             users.Add(new SettingsUser(user.UserName, user.Sid, values)
             {
                 Files = files.Count > 0 ? files : null,
                 Facts = facts.Count > 0 ? facts : null,
             });
-        }
-        var machine = new List<SettingValue>();
-        var software = picks.Any(p => p.Hive == Hive.Software) ? context.OldPc.OpenHive(Hive.Software) : null;
-        var controlSet = picks.Any(p => p.Hive == Hive.System) ? context.ControlSet() : null;
-        foreach (var p in picks)
-        {
-            if (p.Hive == Hive.Software) SettingsRead.Values(machine, software, SettingsRead.SoftwareLabel, p.Path, p.Names, p.Depth);
-            else if (p.Hive == Hive.System) SettingsRead.Values(machine, controlSet, SettingsRead.SystemLabel, p.Path, p.Names, p.Depth);
         }
         foreach (var n in own) notes.Add(n);
         return new SettingsPayload(id, users, machine, own) { Facts = machineFacts.Count > 0 ? machineFacts : null };
@@ -118,7 +120,7 @@ public static class WindowsSettings
             facts["languages"] = string.Join(", ", languages);
         if (values.Count(v => v.Key == SettingsRead.UserLabel + @"\Keyboard Layout\Preload") is > 0 and var keyboards)
             facts["keyboards"] = keyboards.ToString(System.Globalization.CultureInfo.InvariantCulture);
-    }, (context, facts, _) =>
+    }, (context, _, facts, _) =>
     {
         if (context.ControlSet()?.Open(@"Control\TimeZoneInformation")?.GetString("TimeZoneKeyName") is { Length: > 0 } zone) facts["timeZone"] = zone;
     });
@@ -141,15 +143,91 @@ public static class WindowsSettings
             facts["startsAtSignIn"] = tools;
     });
 
+    /// <summary>The active power plan: a built-in plan by its id, a custom plan with all its settings.</summary>
+    public static readonly RegistryGroup Power = new("power", "Power plan",
+    [
+        new(Hive.System, @"Control\Power\User\PowerSchemes", ["ActivePowerScheme"]),
+    ], machineExtra: (context, machine, facts, _) =>
+    {
+        var schemes = context.ControlSet()?.Open(@"Control\Power\User\PowerSchemes");
+        if (schemes?.GetString("ActivePowerScheme") is not { Length: > 0 } active) return;
+        if (BuiltInPlan(active) is { } builtIn)
+        {
+            facts["activePlan"] = builtIn;
+            facts["activePlanBuiltIn"] = "yes";
+            return;
+        }
+        facts["activePlanBuiltIn"] = "no";
+        if (schemes.Open(active) is { } plan && (PlanName(plan.GetString("FriendlyName")) is { } name)) facts["activePlan"] = name;
+        SettingsRead.Values(machine, schemes, SettingsRead.SystemLabel + @"\Control\Power\User\PowerSchemes", active, depth: 3);
+    });
+
+    /// <summary>Windows' own plans, the same id on every PC.</summary>
+    public static string? BuiltInPlan(string id) => id.Trim('{', '}').ToLowerInvariant() switch
+    {
+        "381b4222-f694-41f0-9685-ff5bb260df2e" => "Balanced",
+        "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c" => "High performance",
+        "a1841308-3541-4fab-bc81-f71556f20b4a" => "Power saver",
+        "e9a42b02-d5df-448d-aa00-03f14749eb61" => "Ultimate Performance",
+        "961cc777-2547-4f9d-8174-7d86181b8a7a" => "Best performance",
+        _ => null,
+    };
+
+    /// <summary>A plan's name from its FriendlyName: plain text, or "@dll,-id,Name" (the part after the resource id).</summary>
+    public static string? PlanName(string? friendly)
+    {
+        if (string.IsNullOrWhiteSpace(friendly)) return null;
+        if (!friendly.StartsWith('@')) return friendly;
+        var parts = friendly.Split(',', 3);
+        return parts.Length == 3 && parts[2].Length > 0 ? parts[2] : null;
+    }
+
+    /// <summary>The sound scheme in use and each event's sound (.Current); sound files outside Windows' Media folder are copied (WAV header checked).</summary>
+    public static readonly RegistryGroup Sound = new("sound", "Sound scheme",
+    [
+        new(Hive.NtUser, @"AppEvents\Schemes", [""]),
+    ], SoundFiles);
+
+    const int MaxSoundEvents = 500;
+
+    static void SoundFiles(SettingsContext context, UserProfile user, List<SettingValue> values, List<SettingFile> files,
+        SortedDictionary<string, string> facts, IReadOnlyDictionary<string, string> machineFacts, IList<string> notes)
+    {
+        if (values.FirstOrDefault(v => v.Name == "")?.Text is { Length: > 0 } scheme)
+            facts["scheme"] = scheme switch { ".Default" => "Windows Default", ".None" => "No sounds", ".Current" => "Changed by you", _ => scheme };
+        var apps = context.UserHive(user)?.Open(@"AppEvents\Schemes\Apps");
+        if (apps is null) return;
+        var media = context.OldPc.OriginalSystemDrive + @"\Windows\Media\";
+        int events = 0;
+        foreach (var app in apps.SubKeys.OrderBy(k => k.Name, StringComparer.OrdinalIgnoreCase))
+            foreach (var ev in app.SubKeys.OrderBy(k => k.Name, StringComparer.OrdinalIgnoreCase))
+            {
+                if (++events > MaxSoundEvents) return;
+                if (ev.Open(".Current") is not { } current || current.GetRaw("") is not { } raw) continue;
+                var key = $@"{SettingsRead.UserLabel}\AppEvents\Schemes\Apps\{app.Name}\{ev.Name}\.Current";
+                var value = SettingsRead.Of(key, "", raw);
+                values.Add(value);
+                if (value.Text is not { Length: > 0 } path) continue;
+                var expanded = SourcePaths.Expand(path, context.OldPc.OriginalSystemDrive);
+                if (expanded.StartsWith(media, StringComparison.OrdinalIgnoreCase) || !expanded.EndsWith(".wav", StringComparison.OrdinalIgnoreCase)) continue;
+                if (files.Any(f => f.OriginalPath.Equals(path, StringComparison.OrdinalIgnoreCase))) continue;
+                if (SettingsRead.Keep(context, "sound", user.UserName, "sound", context.OldPc.MapForUser(path, user), path,
+                        $"{files.Count + 1:D2}-{Path.GetFileName(expanded)}", 16L << 20, IsWave, notes) is { } kept)
+                    files.Add(kept);
+            }
+    }
+
+    static bool IsWave(ReadOnlySpan<byte> b) => b.Length >= 12 && b.StartsWith("RIFF"u8) && b[8..12].SequenceEqual("WAVE"u8);
+
     public static readonly EnvironmentGroup EnvironmentVariables = new();
     public static readonly FontsGroup UserFonts = new();
 
-    public static IReadOnlyList<ISettingsGroup> Groups { get; } = [Appearance, Explorer, Input, Region, Accessibility, EnvironmentVariables, UserFonts];
+    public static IReadOnlyList<ISettingsGroup> Groups { get; } = [Appearance, Explorer, Input, Region, Accessibility, EnvironmentVariables, UserFonts, Power, Sound];
 
     /// <summary>The jump list file that holds the Quick Access pins (an OLE compound file).</summary>
     public const string QuickAccessJumpList = @"AppData\Roaming\Microsoft\Windows\Recent\AutomaticDestinations\f01b4d95cf55d32a.automaticDestinations-ms";
 
-    static void ExplorerFiles(SettingsContext context, UserProfile user, IReadOnlyList<SettingValue> values, List<SettingFile> files,
+    static void ExplorerFiles(SettingsContext context, UserProfile user, List<SettingValue> values, List<SettingFile> files,
         SortedDictionary<string, string> facts, IReadOnlyDictionary<string, string> machineFacts, IList<string> notes)
     {
         var original = user.OriginalPath + "\\" + QuickAccessJumpList;
@@ -164,7 +242,7 @@ public static class WindowsSettings
     /// The old PC's display resolution: the newest display configuration Windows recorded (GraphicsDrivers\Configuration,
     /// the highest Timestamp), its primary surface size.
     /// </summary>
-    static void Resolution(SettingsContext context, SortedDictionary<string, string> facts, IList<string> notes)
+    static void Resolution(SettingsContext context, List<SettingValue> machine, SortedDictionary<string, string> facts, IList<string> notes)
     {
         var configs = context.ControlSet()?.Open(@"Control\GraphicsDrivers\Configuration");
         var newest = configs?.SubKeys.Select(k => (Key: k, Stamp: k.GetNumber("Timestamp") ?? 0)).OrderByDescending(x => x.Stamp)
@@ -175,7 +253,7 @@ public static class WindowsSettings
     }
 
     /// <summary>The wallpaper, the theme file and the lock screen picture; the scaling is kept as a fact (the restore only warns).</summary>
-    static void AppearanceFiles(SettingsContext context, UserProfile user, IReadOnlyList<SettingValue> values, List<SettingFile> files,
+    static void AppearanceFiles(SettingsContext context, UserProfile user, List<SettingValue> values, List<SettingFile> files,
         SortedDictionary<string, string> facts, IReadOnlyDictionary<string, string> machineFacts, IList<string> notes)
     {
         const string Group = "appearance";
