@@ -226,6 +226,79 @@ public sealed class FontsRestore : ISettingsRestore
     public void Undo(RestoreContext context, SettingsRestoreTools tools, UndoRecord undo, CancellationToken ct) { }
 }
 
+/// <summary>
+/// The power plan (task 4.4g): one of Windows' own plans is made active again through powercfg (the PC's plan, the
+/// same whoever runs PCPorter; undo switches back to the plan this PC had). A custom plan is not recreated: the
+/// owner gets its name and makes it by hand.
+/// </summary>
+public sealed class PowerRestore : ISettingsRestore
+{
+    public string GroupId => WindowsSettings.Power.Id;
+
+    public UndoRecord? Restore(SettingsRestoreContext context, CancellationToken ct)
+    {
+        var payload = ItemJson.Read<SettingsPayload>(context.Json);
+        var facts = payload.Facts ?? new Dictionary<string, string>();
+        var name = facts.GetValueOrDefault("activePlan") ?? "a plan";
+        var active = payload.Machine.FirstOrDefault(v => v.Name.Equals("ActivePowerScheme", StringComparison.OrdinalIgnoreCase))?.Text;
+        if (WindowsPowerPlans.PlanId(active) is not { } id || WindowsSettings.BuiltInPlan(id) is null)
+        {
+            context.Notes.Add($"The old PC used its own power plan \"{name}\": make it again in Control Panel > Power Options (PCPorter does not recreate custom plans).");
+            return null;
+        }
+        if (context.Tools.Power is not { } power)
+        {
+            context.Notes.Add($"Set the power plan to \"{name}\" in Control Panel > Power Options.");
+            return null;
+        }
+        var before = power.Active();
+        if (string.Equals(before, id, StringComparison.OrdinalIgnoreCase)) { context.Notes.Add($"\"{name}\" is already the power plan."); return null; }
+        power.SetActive(id);
+        context.Notes.Add($"The power plan is \"{name}\" again.");
+        return before is null ? null : new UndoRecord("", "power-plan", before);
+    }
+
+    public void Undo(RestoreContext context, SettingsRestoreTools tools, UndoRecord undo, CancellationToken ct)
+    {
+        if (WindowsPowerPlans.PlanId(undo.Json) is not { } previous) throw new InvalidDataException("The undo record does not name a power plan.");
+        (tools.Power ?? throw new InvalidOperationException("The power plan cannot be switched back here.")).SetActive(previous);
+    }
+}
+
+/// <summary>
+/// The sound scheme (task 4.4g): the scheme and each event's sound into the signed-in user's hive; sounds the old PC
+/// had outside Windows' Media folder go into the paired profile and the events point there. Windows plays them from
+/// the next sign-in.
+/// </summary>
+public sealed class SoundRestore() : RegistryGroupRestore(WindowsSettings.Sound)
+{
+    const string Apps = @"AppEvents\Schemes\Apps\";
+
+    protected override bool Allowed(string key, string name) =>
+        base.Allowed(key, name) || (name.Length == 0 && key.StartsWith(Apps, StringComparison.OrdinalIgnoreCase)
+                                    && key[Apps.Length..].Split('\\') is [{ Length: > 0 }, { Length: > 0 }, ".Current"]);
+
+    /// <summary>Events that point at a kept sound file are written with the file's new place (in <see cref="Extra"/>).</summary>
+    protected override bool Skip(SettingValue v, SettingsRestoreContext context) => false;
+
+    public override UndoRecord? Restore(SettingsRestoreContext context, CancellationToken ct)
+    {
+        if (context.User is null) return base.Restore(context, ct);
+        var payload = ItemJson.Read<SettingsPayload>(context.Json);
+        var user = payload.Users.FirstOrDefault(u => u.User == context.User) ?? throw new InvalidDataException("The backup does not hold this user's sounds.");
+        var moved = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var f in user.Files ?? [])
+            if (f.Role == "sound" && SettingsWrite.File(context, f, SettingsWrite.SettingsFiles + @"\Sounds\" + Path.GetFileName(f.StoredAt),
+                    b => b.Length >= 12 && b.StartsWith("RIFF"u8) && b[8..12].SequenceEqual("WAVE"u8)) is { } path)
+                moved[f.OriginalPath] = path;
+        var values = user.Values.Select(v => v.Text is { } t && moved.TryGetValue(t, out var to) ? v with { Text = to, Type = RegType.String } : v).ToList();
+        var n = SettingsWrite.UserValues(context, values, Allowed);
+        if (user.Facts?.TryGetValue("scheme", out var scheme) == true) context.Notes.Add($"Sound scheme: {scheme}.");
+        context.Notes.Insert(0, $"{n} sound setting(s) restored, {moved.Count} sound file(s) put back; they play from your next sign-in.");
+        return null;
+    }
+}
+
 /// <summary>The groups whose restore is built, by id (the rest are restored in later steps or are checklist only).</summary>
 public static class SettingsRestores
 {
@@ -238,5 +311,7 @@ public static class SettingsRestores
         new AccessibilityRestore(),
         new EnvironmentRestore(),
         new FontsRestore(),
+        new PowerRestore(),
+        new SoundRestore(),
     }.ToDictionary(r => r.GroupId, StringComparer.Ordinal);
 }

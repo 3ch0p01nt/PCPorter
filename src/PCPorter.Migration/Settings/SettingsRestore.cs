@@ -9,7 +9,8 @@ namespace PCPorter.Migration.Settings;
 
 /// <summary>What a group's restore needs besides the target: tools that act on this PC's machine-wide state (fakes in tests).</summary>
 /// <param name="Tasks">Scheduled tasks (startup group); null: tasks go on the checklist.</param>
-public sealed record SettingsRestoreTools(ITaskScheduler? Tasks = null);
+/// <param name="Power">The PC's active power plan (power group); null: the plan goes on the checklist.</param>
+public sealed record SettingsRestoreTools(ITaskScheduler? Tasks = null, IPowerPlans? Power = null);
 
 /// <summary>One settings action being restored: the group's payload, and for a user's part their pair (the signed-in account).</summary>
 /// <param name="Json">The group's payload (backup.db, item "settings", key = the group id).</param>
