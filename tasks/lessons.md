@@ -96,3 +96,13 @@
   the mutated DLL as newer than every source and did not rebuild, so the full regression ran the mutation and failed.
 - Rule: after restoring a mutated file, set its write time to now (or build with `--no-incremental`) and rerun the
   test that caught the mutation before running the full regression.
+
+## Backslashes: fifth time, and the invisible character (2026-11-29)
+- A Python heredoc edit turned `Split('\')` into `Split('\')` (a broken C# literal); it only failed because it did
+  not compile. A `'﻿'` typed into a written file arrived as the invisible character itself. Rule unchanged and
+  absolute: any text with a backslash goes through Edit/Write; write odd characters as `(char)0xFEFF`, never escapes.
+
+## Waiting for a long background run (2026-11-29)
+- Monitors on a buffered output file (`Select-Object -Last`) fire nothing until the end and expire every 5 minutes;
+  a dozen of them only cost turns. Rule: wait with one foreground PowerShell loop (`Start-Sleep` up to ~9 minutes)
+  on the run's own result line, and never edit sources while a regression that builds from the tree is running.
