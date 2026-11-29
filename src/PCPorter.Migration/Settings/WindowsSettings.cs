@@ -88,7 +88,21 @@ public static class WindowsSettings
         new(Hive.NtUser, @"Software\Microsoft\Windows\Shell\Bags\1\Desktop"),
     ], ExplorerFiles, Resolution);
 
-    public static IReadOnlyList<ISettingsGroup> Groups { get; } = [Appearance, Explorer];
+    /// <summary>Mouse (speed, buttons, pointer scheme), keyboard repeat, wheel and touchpad.</summary>
+    public static readonly RegistryGroup Input = new("input", "Mouse and keyboard",
+    [
+        new(Hive.NtUser, @"Control Panel\Mouse"),
+        new(Hive.NtUser, @"Control Panel\Cursors"),
+        new(Hive.NtUser, @"Control Panel\Keyboard"),
+        new(Hive.NtUser, @"Control Panel\Desktop", ["WheelScrollLines", "WheelScrollChars", "CursorBlinkRate"]),
+        new(Hive.NtUser, CV + @"\PrecisionTouchPad"),
+    ], (_, _, values, _, facts, _, _) =>
+    {
+        if (values.FirstOrDefault(v => v is { Name: "", Key: SettingsRead.UserLabel + @"\Control Panel\Cursors" })?.Text is { Length: > 0 } scheme)
+            facts["pointerScheme"] = scheme;
+    });
+
+    public static IReadOnlyList<ISettingsGroup> Groups { get; } = [Appearance, Explorer, Input];
 
     /// <summary>The jump list file that holds the Quick Access pins (an OLE compound file).</summary>
     public const string QuickAccessJumpList = @"AppData\Roaming\Microsoft\Windows\Recent\AutomaticDestinations\f01b4d95cf55d32a.automaticDestinations-ms";

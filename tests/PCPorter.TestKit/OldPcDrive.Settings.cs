@@ -28,7 +28,13 @@ public sealed partial class OldPcDrive
         .Key(@"Software\Microsoft\Windows\CurrentVersion\Explorer", k => k.Num("ShowFrequent", 0).Num("ShowRecent", 1).Bin("ShellState", 0x24, 0, 0, 0))
         .Key(@"Software\Microsoft\Windows\CurrentVersion\Explorer\CabinetState", k => k.Num("FullPath", 1))
         .Key(@"Software\Microsoft\Windows\Shell\Bags\1\Desktop", k => k.Bin("IconLayouts", 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
-            .Num("IconSize", 48).Num("Mode", 1).Num("FFlags", 0x40200225));
+            .Num("IconSize", 48).Num("Mode", 1).Num("FFlags", 0x40200225))
+        // 2.6c mouse and keyboard
+        .Key(@"Control Panel\Mouse", k => k.Str("MouseSensitivity", "10").Str("MouseSpeed", "1").Str("SwapMouseButtons", "1").Str("DoubleClickSpeed", "500"))
+        .Key(@"Control Panel\Cursors", k => k.Str("", "Windows Black").Exp("Arrow", @"%SystemRoot%\cursors\arrow_rl.cur").Num("Scheme Source", 2))
+        .Key(@"Control Panel\Keyboard", k => k.Str("KeyboardDelay", "1").Str("KeyboardSpeed", "31").Str("InitialKeyboardIndicators", "2"))
+        .Key(@"Control Panel\Desktop", k => k.Str("WheelScrollLines", "5").Str("CursorBlinkRate", "530"))
+        .Key(@"Software\Microsoft\Windows\CurrentVersion\PrecisionTouchPad", k => k.Num("ScrollDirection", 0).Num("TapsEnabled", 1));
 
     /// <summary>The old PC's SYSTEM hive settings: two display configurations, the newer at 2560x1440.</summary>
     static RegSpec SystemSettings(RegSpec hive) => hive

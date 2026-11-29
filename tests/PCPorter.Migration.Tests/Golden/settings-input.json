@@ -1,0 +1,100 @@
+{
+  "group": "input",
+  "users": [
+    {
+      "user": "bob",
+      "sid": "S-1-5-21-1111-2222-3333-1001",
+      "values": [
+        {
+          "key": "HKCU\\Control Panel\\Mouse",
+          "name": "DoubleClickSpeed",
+          "type": "string",
+          "text": "500"
+        },
+        {
+          "key": "HKCU\\Control Panel\\Mouse",
+          "name": "MouseSensitivity",
+          "type": "string",
+          "text": "10"
+        },
+        {
+          "key": "HKCU\\Control Panel\\Mouse",
+          "name": "MouseSpeed",
+          "type": "string",
+          "text": "1"
+        },
+        {
+          "key": "HKCU\\Control Panel\\Mouse",
+          "name": "SwapMouseButtons",
+          "type": "string",
+          "text": "1"
+        },
+        {
+          "key": "HKCU\\Control Panel\\Cursors",
+          "name": "",
+          "type": "string",
+          "text": "Windows Black"
+        },
+        {
+          "key": "HKCU\\Control Panel\\Cursors",
+          "name": "Arrow",
+          "type": "expand-string",
+          "text": "%SystemRoot%\\cursors\\arrow_rl.cur"
+        },
+        {
+          "key": "HKCU\\Control Panel\\Cursors",
+          "name": "Scheme Source",
+          "type": "d-word",
+          "text": "2"
+        },
+        {
+          "key": "HKCU\\Control Panel\\Keyboard",
+          "name": "InitialKeyboardIndicators",
+          "type": "string",
+          "text": "2"
+        },
+        {
+          "key": "HKCU\\Control Panel\\Keyboard",
+          "name": "KeyboardDelay",
+          "type": "string",
+          "text": "1"
+        },
+        {
+          "key": "HKCU\\Control Panel\\Keyboard",
+          "name": "KeyboardSpeed",
+          "type": "string",
+          "text": "31"
+        },
+        {
+          "key": "HKCU\\Control Panel\\Desktop",
+          "name": "CursorBlinkRate",
+          "type": "string",
+          "text": "530"
+        },
+        {
+          "key": "HKCU\\Control Panel\\Desktop",
+          "name": "WheelScrollLines",
+          "type": "string",
+          "text": "5"
+        },
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\PrecisionTouchPad",
+          "name": "ScrollDirection",
+          "type": "d-word",
+          "text": "0"
+        },
+        {
+          "key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\PrecisionTouchPad",
+          "name": "TapsEnabled",
+          "type": "d-word",
+          "text": "1"
+        }
+      ],
+      "facts": {
+        "pointerScheme": "Windows Black"
+      }
+    }
+  ],
+  "machine": [],
+  "notes": []
+}
