@@ -17,18 +17,32 @@ public sealed class SingleInstance : IDisposable
 
     readonly Mutex _mutex;
     readonly EventWaitHandle _show;
-    readonly RegisteredWaitHandle _wait;
+    readonly ManualResetEvent _stop = new(false);
+    readonly Thread _listener;
 
     SingleInstance(Mutex mutex, EventWaitHandle show, Action<string?> onShowRequested, string requestFile)
     {
         _mutex = mutex;
         _show = show;
-        _wait = ThreadPool.RegisterWaitForSingleObject(show, (_, _) => onShowRequested(TakeRequest(requestFile)), null, Timeout.Infinite, executeOnlyOnce: false);
+        // A thread of its own, not a thread pool wait: a restore run can keep every pool thread busy at full CPU, and the
+        // pool adds no threads then, so a pool callback (the sign-in task's hand-off) could wait until the run is done.
+        _listener = new Thread(() => Listen(onShowRequested, requestFile)) { IsBackground = true, Name = "PCPorter single instance" };
+        _listener.Start();
+    }
+
+    void Listen(Action<string?> onShowRequested, string requestFile)
+    {
+        var handles = new WaitHandle[] { _show, _stop };
+        while (WaitHandle.WaitAny(handles) == 0)
+        {
+            try { onShowRequested(TakeRequest(requestFile)); }
+            catch (Exception ex) { Log.Error(ex, "Another PCPorter start could not be handled"); }
+        }
     }
 
     /// <summary>
-    /// The first start gets an instance (keep it until exit); <paramref name="onShowRequested"/> then runs on a worker
-    /// thread each time another start asks. A later start gets null after asking the first one to come forward.
+    /// The first start gets an instance (keep it until exit); <paramref name="onShowRequested"/> then runs on a listener
+    /// thread of its own (never the thread pool) each time another start asks. A later start gets null after asking the first one to come forward.
     /// </summary>
     public static SingleInstance? TryClaim(Action onShowRequested, string name = DefaultName) => TryClaim(_ => onShowRequested(), name, null, null);
 
@@ -119,7 +133,9 @@ public sealed class SingleInstance : IDisposable
 
     public void Dispose()
     {
-        _wait.Unregister(null);
+        _stop.Set();
+        if (Thread.CurrentThread != _listener) _listener.Join(TimeSpan.FromSeconds(2));
+        _stop.Dispose();
         _show.Dispose();
         try { _mutex.ReleaseMutex(); } catch (ApplicationException) { /* released by another thread's exit */ }
         _mutex.Dispose();
