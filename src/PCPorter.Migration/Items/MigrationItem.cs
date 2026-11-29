@@ -55,8 +55,11 @@ public interface IBackupItem
     ItemResult Backup(BackupContext context, BackupStore store, IReadOnlyList<PlanEntry> selected, CancellationToken ct);
 }
 
-/// <summary>What an item may use on the restore side: the backup (read-only) and the new PC, only through the target.</summary>
-public sealed record RestoreContext(BackupStore Backup, string BackupFolder, ITargetSystem Target);
+/// <summary>
+/// What an item may use on the restore side: the backup (read-only: a backup folder, or the old drive read directly)
+/// and the new PC, only through the target.
+/// </summary>
+public sealed record RestoreContext(Restore.IBackupReader Backup, ITargetSystem Target);
 
 /// <summary>One step a restore would take, as the review lists it (dry run).</summary>
 public sealed record RestoreAction(string ItemId, string Key, string Label, string Json, bool Selected = true);

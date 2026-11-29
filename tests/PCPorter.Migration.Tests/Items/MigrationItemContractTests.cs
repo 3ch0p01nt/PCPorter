@@ -155,8 +155,8 @@ public sealed class MigrationItemContractTests : IDisposable
             .PlantValue(RegistryRoot.User, Desktop, "WallPaper", TargetValue.String(@"C:\Windows\Web\img0.jpg"))
             .PlantValue(RegistryRoot.User, Desktop, "TileWallpaper", TargetValue.DWord(0));
         var before = target.Snapshot();
-        using var store = BackupStore.OpenReadOnly(BackupLayout.Db(BackupFolder));
-        var context = new RestoreContext(store, BackupFolder, target);
+        using var reader = new Migration.Restore.FolderBackupReader(BackupFolder);
+        var context = new RestoreContext(reader, target);
         var item = new WallpaperItem();
 
         var actions = item.Preview(context, default);
@@ -176,8 +176,8 @@ public sealed class MigrationItemContractTests : IDisposable
         BackUp();
         var target = new FakeTargetSystem();
         var before = target.Snapshot();
-        using var store = BackupStore.OpenReadOnly(BackupLayout.Db(BackupFolder));
-        var context = new RestoreContext(store, BackupFolder, target);
+        using var reader = new Migration.Restore.FolderBackupReader(BackupFolder);
+        var context = new RestoreContext(reader, target);
         var item = new WallpaperItem();
         var result = item.Restore(context, item.Preview(context, default).Single(), default);
         Assert.Contains(@"+ folder c:\users\bob\pictures", before.Diff(target.Snapshot()));
