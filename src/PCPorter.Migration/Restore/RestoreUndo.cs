@@ -15,12 +15,14 @@ public sealed record UndoServices
     public IReadOnlyList<IRestoreItem> Items { get; init; } = [];
     /// <summary>The context the items' Undo gets (its target is the inner target: undo is not journalled).</summary>
     public RestoreContext? Context { get; init; }
+    /// <summary>Removes the sign-in task when the run made one.</summary>
+    public ITaskScheduler? Tasks { get; init; }
 }
 
 /// <summary>
 /// Undo (plan 8): the journal's rows in reverse. A value or file that was there comes back from the undo store; one
 /// that was not is removed, with the registry key and the folders its change created; an item's own record goes to
-/// the item's Undo. Each row is marked undone as it is done, so an undo
+/// the item's Undo; the sign-in task and its EXE copy are removed. Each row is marked undone as it is done, so an undo
 /// that stops halfway (or a row that fails) is finished by the next one.
 /// Rolling back one action (before it is retried) takes back its values and files only: a key or folder it created
 /// may hold what later actions wrote, so its row is kept as a structure row in its place, and the whole run's undo
@@ -89,6 +91,12 @@ public static class RestoreUndo
                     target.DeleteFile(s.Target);
                     foreach (var folder in s.CreatedFolders ?? []) target.DeleteEmptyFolder(folder);
                 }
+                break;
+            case JournalStep.Task:
+                (services.Tasks ?? throw new InvalidOperationException("The Task Scheduler is needed to remove the sign-in task.")).Delete(s.Target);
+                break;
+            case JournalStep.Bin:
+                SignInTask.DeleteCopy(s.Target);
                 break;
             case JournalStep.Item:
                 var item = services.Items.FirstOrDefault(i => i.Id == s.ItemId)

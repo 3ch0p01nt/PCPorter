@@ -255,6 +255,37 @@ public sealed class RestoreRunTests : IDisposable
         Assert.Equal(RestoreRun.BlockedByDefender, r.Actions.Single(a => a.Key.EndsWith("eicar.txt", StringComparison.Ordinal)).Note);
     }
 
+    sealed class AdminOnly : IAdminOwnership
+    {
+        public bool IsAdminOnly(string path) => true;
+    }
+
+    [Fact]
+    public void The_sign_in_task_is_made_before_any_item_kept_while_the_run_is_pending_and_removed_when_it_is_done()
+    {
+        var tasks = new SignInTaskTests.FakeTasks();
+        var exe = Path.Combine(_dir.FullName, "usb", SignInTask.ExeName);
+        Directory.CreateDirectory(Path.GetDirectoryName(exe)!);
+        File.WriteAllBytes(exe, [0x4D, 0x5A]);
+        Directory.CreateDirectory(Paths.BinFolder);
+        var signIn = new SignInOptions(tasks, exe, PairedIsAdmin: true) { Ownership = new AdminOnly() };
+        var items = AllPhases();
+        bool taskBeforeApps = false;
+        ((StepItem)items.Single(i => i.Id == "apps")).During = _ => taskBeforeApps |= tasks.Exists(SignInTask.TaskName);
+
+        var first = new RestoreRun(Options(new FakeTargetSystem(), items, Scrambled) with { SignIn = signIn, Control = new PauseAfter(1, continueAfter: false) }).Run();
+        Assert.True(first.SignIn!.Made, first.SignIn.Why);
+        Assert.True(taskBeforeApps);
+        Assert.Equal(RunState.Pending, first.State);                                // a restart now: the task reopens PCPorter
+        Assert.Contains($"--resume {first.RunId}", tasks.Tasks[SignInTask.TaskName].Xml, StringComparison.Ordinal);
+
+        var again = new RestoreRun(Options(new FakeTargetSystem(), items, null) with { RunId = first.RunId, SignIn = signIn }).Run();
+        Assert.Null(again.SignIn);                                                  // not made twice
+        Assert.Equal(RunState.Done, again.State);
+        Assert.Empty(tasks.Tasks);
+        Assert.Empty(Directory.GetFiles(Paths.BinFolder));
+    }
+
     [Fact]
     public void Undo_of_a_run_hands_each_item_its_own_record_after_its_changes_are_taken_back()
     {

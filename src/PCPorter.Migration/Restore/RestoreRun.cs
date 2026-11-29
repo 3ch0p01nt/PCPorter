@@ -40,11 +40,21 @@ public sealed record RestoreRunOptions
     public PreScanResult? Scan { get; init; }
     public IRestoreControl Control { get; init; } = NoRestorePause.Instance;
     public TimeProvider Time { get; init; } = TimeProvider.System;
+    /// <summary>The sign-in task (task 3.8); null: none (Finish my move stays a manual start).</summary>
+    public SignInOptions? SignIn { get; init; }
+}
+
+/// <summary>What the sign-in task needs: the scheduler, PCPorter's running EXE, and whether the paired account is an administrator.</summary>
+public sealed record SignInOptions(ITaskScheduler Tasks, string SourceExe, bool PairedIsAdmin)
+{
+    public IAdminOwnership Ownership { get; init; } = AdminOwnership.Instance;
 }
 
 /// <param name="Stopped">The owner stopped at a pause, or the run was cancelled: it stays pending (Continue or Undo).</param>
 public sealed record RestoreRunResult(string RunId, RunState State, RestorePointResult? RestorePoint, IReadOnlyList<JournalAction> Actions, bool Stopped)
 {
+    /// <summary>The sign-in task made by this start of the run (null: none was asked for, or it was made before).</summary>
+    public SignInTaskResult? SignIn { get; init; }
     public int Done => Actions.Count(a => a.Status == ActionStatus.Done);
     public int Failed => Actions.Count(a => a.Status == ActionStatus.Failed);
     public int Skipped => Actions.Count(a => a.Status == ActionStatus.Skipped);
@@ -83,12 +93,13 @@ public sealed class RestoreRun(RestoreRunOptions options)
         var store = new UndoStore(options.Paths.UndoFolder(runId));
         var target = new JournalledTarget(context.Target, journal, store);
         var run = context with { Target = target };
-        var undo = new UndoServices { Items = options.Items, Context = context };
+        var undo = new UndoServices { Items = options.Items, Context = context, Tasks = options.SignIn?.Tasks };
         var earlier = RestoreRuns.DoneKeys(options.Paths, backupId, runId);
         var blocked = options.Scan?.Blocked(context.Backup) ?? context.Blocked;
         var byId = options.Items.ToDictionary(i => i.Id, StringComparer.Ordinal);
 
         RestorePointResult? point = null;
+        SignInTaskResult? signIn = null;
         bool stopped = false;
         try
         {
@@ -99,6 +110,13 @@ public sealed class RestoreRun(RestoreRunOptions options)
                     : new RestorePointResult(null, "No restore point was asked for. Undo comes from PCPorter's journal only.");
                 journal.SetMeta("restore_point", point.Sequence?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "none");
                 journal.SetMeta("restore_point_note", point.Message);
+            }
+
+            // Before anything can force a restart: the sign-in task that reopens PCPorter (once while it is there).
+            if (options.SignIn is { } s && !journal.Rows().Any(r => r.Step.Kind == JournalStep.Task && r.State is RowState.Pending or RowState.Done))
+            {
+                signIn = SignInTask.Create(journal, s.Tasks, runId, context.Target.UserSid, s.PairedIsAdmin, s.SourceExe, options.Paths.BinFolder, s.Ownership);
+                journal.SetMeta("signin_note", signIn.Why);
             }
 
             // 2. The pre-scan's findings: never restored.
@@ -119,10 +137,14 @@ public sealed class RestoreRun(RestoreRunOptions options)
                 }
                 if (stopped) break;
             }
-            if (!stopped) journal.State = RunState.Done;
+            if (!stopped)
+            {
+                if (options.SignIn is { } done) SignInTask.Remove(journal, done.Tasks);       // the move is finished: nothing reopens PCPorter
+                journal.State = RunState.Done;
+            }
         }
         catch (OperationCanceledException) { stopped = true; }
-        return new RestoreRunResult(runId, journal.State, point, journal.Actions(), stopped);
+        return new RestoreRunResult(runId, journal.State, point, journal.Actions(), stopped) { SignIn = signIn };
     }
 
     bool Runs(JournalAction a) => a.Status is ActionStatus.Planned or ActionStatus.Pending || (options.RetryFailed && a.Status == ActionStatus.Failed);

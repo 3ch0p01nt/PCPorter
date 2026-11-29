@@ -55,7 +55,7 @@ public interface IExternalRunner
     ProcessResult Run(string exe, IReadOnlyList<string> args, TimeSpan timeout);
 }
 
-/// <summary>Whether a file and every folder above it can only be changed by administrators (owner and write rights).</summary>
+/// <summary>Whether a file (or a folder) and every folder above it can only be changed by administrators (owner and write rights); never a link.</summary>
 public interface IAdminOwnership
 {
     bool IsAdminOnly(string path);
@@ -183,7 +183,8 @@ public sealed class AdminOwnership : IAdminOwnership
     {
         try
         {
-            if (!Ok(new FileInfo(path).GetAccessControl())) return false;
+            if (File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint)) return false;
+            if (!Ok(Directory.Exists(path) ? new DirectoryInfo(path).GetAccessControl() : new FileInfo(path).GetAccessControl())) return false;
             for (var d = Path.GetDirectoryName(path); d is not null; d = Path.GetDirectoryName(d))
             {
                 if (Path.GetPathRoot(d) == d) break;               // the drive root is Windows' own
