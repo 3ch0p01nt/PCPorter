@@ -28,6 +28,8 @@ public static class BackupPages
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { problems.Add($"{name} could not be written: {e.Message}"); }
             }
             Page(MoveFiles.Backup, () => BackupReport.Write(backupFolder, backup, new BackupReportFacts { Preflight = job.Preflight, Run = job.Run, Items = job.Items, Generated = now }));
+            if (BackupReport.Read<Items.ChecklistPayload>(backup, Items.ChecklistItem.ItemId, Items.ChecklistItem.PayloadKey) is { } checklist)
+                Page(MoveFiles.Checklist, () => PCPorter.Reports.ReportKit.Write(backupFolder, MoveFiles.Checklist, ChecklistPage.RenderChecklist(checklist, RestoreRuns.BackupIdOf(backup))));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException)
         {

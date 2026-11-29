@@ -1,0 +1,54 @@
+i
+PCPorter
+Manual steps for the new PC
+Things only you can do: sign-ins, licences, and what cannot move by itself. The backup was made from the old PC's drive, so a few more steps are here (marked).
+17 steps
+Tick each step when it is done; this browser remembers the ticks.
+Accounts and sign-in
+[ ] Sign in with your Microsoft account
+Sign in on the new PC with the same Microsoft account, so OneDrive, the Store and your settings come back.
+Open the setting
+[ ] VPN
+Enter the VPN passwords again on the new PC (Windows does not keep them in the connection list).
+Browsers
+[ ] Firefox: import your bookmarks and sign in to sync
+Import bookmarks-Firefox-default-release.html (Firefox: Bookmarks > Manage bookmarks > Import and Backup > Import Bookmarks from HTML), then sign in to Firefox to sync. Set your search engine, home page and start pages again.
+[ ] Google Chrome: import your bookmarks and sign in to sync
+Import bookmarks-Google-Chrome-Bob.html (chrome://settings/importData), then sign in to Google Chrome to sync. Set your search engine, home page and start pages again.
+[ ] Browser passwords
+They cannot be read from an old drive. Turn on your browser's sync on the new PC, or export them from your password manager. (From an old drive this cannot be done automatically.)
+Wi-Fi
+[ ] Wi-Fi "Home WiFi"
+Enter its password again on the new PC (it can only be read on the running old PC). (From an old drive this cannot be done automatically.)
+Security
+[ ] Certificates with private keys
+Certificates with private keys (for example for e-mail signing or work sign-in): export them on the old PC (certmgr.msc) or get them again from whoever issued them. (From an old drive this cannot be done automatically.)
+[ ] Passkeys and Windows Hello cannot move
+Set up Windows Hello (face, fingerprint, PIN) on the new PC, and add a passkey for the new PC in the accounts that use passkeys, before you wipe the old PC.
+Open the setting
+[ ] Authenticator apps
+Your authenticator app stays on your phone. If you used one on the old PC, move its accounts before you wipe it.
+[ ] Save your BitLocker recovery key
+If the old PC's drive is encrypted, keep its recovery key until you are sure everything moved.
+https://aka.ms/myrecoverykey
+[ ] Saved sign-ins
+Credential Manager entries cannot be read from an old drive; sign in again where apps or network drives ask. (From an old drive this cannot be done automatically.)
+Licences
+[ ] Windows activation
+The new PC comes with its own Windows licence; an OEM licence stays with the old PC.
+Open the setting
+Printers and devices
+[ ] Add the printer Office Laser again
+Install its driver (HP Universal Printing PCL 6) and add it in Settings (it was on IP_192.168.1.50).
+Open the setting
+Apps
+[ ] Choose your default apps
+Windows does not let programs set them: pick your browser, mail and photo apps in Settings.
+Open the setting
+[ ] Pin your apps to Start
+From an old drive Start pins cannot be carried over: pin your apps again (the list of the old taskbar pins is in the backup). (From an old drive this cannot be done automatically.)
+[ ] Install PortaTool
+A portable app: its folder is in the backup; programs are not copied, so download it again. Not used on the old PC since 2024-01-15.
+[ ] Install Tool
+Not in winget: download it from the maker.
+Made by PCPorter. Nothing was sent anywhere; this page needs no internet.

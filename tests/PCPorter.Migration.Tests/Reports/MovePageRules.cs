@@ -34,11 +34,13 @@ public static partial class MovePageRules
         if (!html.Contains("default-src 'none'", StringComparison.Ordinal)) v.Add("The strict Content-Security-Policy is missing.");
         foreach (var tag in AnyTag().Matches(html).Select(m => m.Groups[1].Value.ToLowerInvariant()).Distinct())
             if (!AllowedTags.Contains(tag)) v.Add($"Unexpected <{tag}> tag (data not escaped?).");
-        if (EventHandler().IsMatch(html) || html.Contains("javascript:", StringComparison.OrdinalIgnoreCase)) v.Add("An event handler or javascript: link appears.");
+        // Inside a tag only: encoded text may say anything ("&lt;img src=x onerror=...&gt;" is harmless text).
+        if (EventHandler().IsMatch(html) || Regex.IsMatch(html, @"<[^>]*javascript:", RegexOptions.IgnoreCase)) v.Add("An event handler or javascript: link appears.");
         foreach (var href in Href().Matches(html).Select(m => m.Groups[1].Value))
-            if (!(href.StartsWith('#') || href.StartsWith("ms-settings:", StringComparison.Ordinal) || Regex.IsMatch(href, @"^[A-Za-z-]+\.(html|txt)$")))
+            if (href.StartsWith('#') && !html.Contains($" id=\"{href[1..]}\"", StringComparison.Ordinal)) v.Add($"The section link {href} leads nowhere.");
+            else if (!(href.StartsWith('#') || href.StartsWith("ms-settings:", StringComparison.Ordinal) || Regex.IsMatch(href, @"^[A-Za-z-]+\.(html|txt)$")))
                 v.Add($"A link that is not a section, a Windows settings page or a page beside it: {href}");
-        if (Regex.IsMatch(html, @"src\s*=", RegexOptions.IgnoreCase)) v.Add("The page loads something.");
+        if (Regex.IsMatch(html, @"<[^>]*\ssrc\s*=", RegexOptions.IgnoreCase)) v.Add("The page loads something.");
         var scripts = Script().Matches(html).Select(m => m.Groups[1].Value).ToList();
         if (scripts.Count > 1) v.Add("More than one script.");
         if (scripts.Count == 1)

@@ -28,13 +28,13 @@ public static class MovePage
     /// <summary>The summary box, the section list and the start of main.</summary>
     /// <param name="sections">(anchor id, title) of each section, in order.</param>
     public static void Open(StringBuilder h, string title, string eyebrow, string heading, string line, Mark level, IEnumerable<string> facts,
-        IReadOnlyList<(string Id, string Title)> sections, string? script = null, string? extraCss = null)
+        IReadOnlyList<(string Id, string Title)> sections, string? script = null, string? extraCss = null, string? pageKey = null)
     {
         ReportKit.Head(h, title, extraCss, script);
         h.Append("<a class=\"skip\" href=\"#main\">Skip to the page</a>");
         h.Append("<nav class=\"toc\" aria-label=\"Sections\"><strong>Sections</strong><ol>");
         foreach (var (id, t) in sections) h.Append($"<li><a href=\"#{id}\">{E(t)}</a></li>");
-        h.Append("</ol></nav><main id=\"main\">");
+        h.Append(pageKey is null ? "</ol></nav><main id=\"main\">" : $"</ol></nav><main id=\"main\" data-page=\"{E(pageKey)}\">");
         var icon = level switch { Mark.Done or Mark.Deleted => "OK", Mark.Failed => "!", _ => "i" };
         h.Append($"<header id=\"summary\" class=\"verdict {Cls(level)}\"><div class=\"icon\" aria-hidden=\"true\">{icon}</div><div>");
         h.Append($"<p class=\"eyebrow\">{E(eyebrow)}</p><h1>{E(heading)}</h1><p>{E(line)}</p><ul class=\"facts\">");
