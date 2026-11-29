@@ -19,6 +19,17 @@ public sealed class TargetRulesTests
     }
 
     [Theory]
+    [InlineData("S-1-5-21-3623811015-3361044348-30300820-1013", true)]      // a local or Microsoft account
+    [InlineData("S-1-12-1-1111111111-2222222222-3333333333-4444444444", true)] // an Entra ID (work or school) account
+    [InlineData("S-1-5-18", false)]                                          // SYSTEM
+    [InlineData("S-1-5-21-1-2-3-1001_Classes", false)]
+    [InlineData(@"S-1-5-21-1-2-3-1001\..\x", false)]
+    [InlineData("S-1-12-1", false)]
+    [InlineData("", false)]
+    public void Only_a_person_s_account_id_names_the_user_to_restore_for(string sid, bool expected) =>
+        Assert.Equal(expected, RealTargetSystem.IsUserSid(sid));
+
+    [Theory]
     [InlineData(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion\SystemRestore")]
     [InlineData(@"software\microsoft\windows nt\currentversion\fonts")]
     [InlineData(@"SYSTEM\CurrentControlSet\Control\Session Manager\Environment")]

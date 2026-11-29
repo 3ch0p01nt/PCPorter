@@ -187,7 +187,7 @@ public sealed class BackupSession(MoveTools tools, BackupChoice choice) : IDispo
     public BackupJobResult Run(IBackupControl control, IProgress<BackupProgress>? progress, CancellationToken ct)
     {
         if (Preview is null || _openedFor != Choice.FolderKey()) MakePreview(ct);
-        bool created = false;
+        CaseFolderInfo? created = null;
         string folder;
         if (IsBackupFolder(Choice.SaveRoot))
         {
@@ -198,8 +198,8 @@ public sealed class BackupSession(MoveTools tools, BackupChoice choice) : IDispo
         else
         {
             if (CaseLocation.Check(Choice.SaveRoot, OldDriveRoot) is { IsAllowed: false } refused) throw new CaseLocationRejectedException(refused.Reason!);
-            folder = CaseFolder.Create(Choice.SaveRoot, DateTimeOffset.UtcNow, Choice.From == BackupFrom.ThisPc ? tools.ComputerName : "OldPC").Path;
-            created = true;
+            created = CaseFolder.Create(Choice.SaveRoot, DateTimeOffset.UtcNow, Choice.From == BackupFrom.ThisPc ? tools.ComputerName : "OldPC");
+            folder = created.Path;
         }
         BackupFolder = folder;
         var work = tools.WorkFolderFor(folder);
@@ -212,12 +212,12 @@ public sealed class BackupSession(MoveTools tools, BackupChoice choice) : IDispo
             {
                 Control = control, Progress = progress, Verify = choice.Verify, Signatures = signatures, Excludes = excludes,
             }, ct, _rules, select: (item, found) => choice.Pick(item.Id, found), workFolder: work);
-            if (result.Run is null && created) TryDelete(folder);
+            if (result.Run is null && created is not null) RemoveUnused(created);
             return result;
         }
         catch (OperationCanceledException)
         {
-            if (created && !File.Exists(BackupLayout.Db(folder))) TryDelete(folder);
+            if (created is not null && !File.Exists(BackupLayout.Db(folder))) RemoveUnused(created);
             throw;
         }
         finally
@@ -225,6 +225,12 @@ public sealed class BackupSession(MoveTools tools, BackupChoice choice) : IDispo
             (signatures as IDisposable)?.Dispose();
             TryDelete(work);
         }
+    }
+
+    static void RemoveUnused(CaseFolderInfo folder)
+    {
+        try { CaseFolder.RemoveUnused(folder); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Serilog.Log.Warning(e, "the unused backup folder could not be removed"); }
     }
 
     static void TryDelete(string folder)

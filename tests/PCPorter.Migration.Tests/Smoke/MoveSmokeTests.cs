@@ -137,15 +137,20 @@ public sealed class MoveSmokeTests
     [MoveSmokeFact]
     public void A_drive_that_fills_up_pauses_the_run_and_the_next_run_finishes_once_there_is_room()
     {
-        var planted = Plant("full", files: 40, bytes: 256 * 1024);          // 10 MB onto a 16 MB drive with about 4 MB free
+        // Sized from the room the drive really has (a 16 MB NTFS drive keeps only a few MB for files: its log and MFT
+        // take the rest): the files take half of it, and the filler leaves room for about a third of them.
         var root = Config.Drive("Full").Root!;
         var filler = Path.Combine(root, "filler.bin");
         var folder = BackupFolderOn("Full", "full");
+        if (File.Exists(filler)) File.Delete(filler);
+        const int Bytes = 128 * 1024;
+        long room = new DriveInfo(root).AvailableFreeSpace;
+        int files = (int)Math.Clamp(room / 2 / Bytes, 6, 40);
+        var planted = Plant("full", files, Bytes);
         using (var source = LiveSource(planted))
         {
             var drive = new DriveInfo(root);
-            if (File.Exists(filler)) File.Delete(filler);
-            using (var f = new FileStream(filler, FileMode.CreateNew)) f.SetLength(Math.Max(0, drive.AvailableFreeSpace - (4 << 20)));
+            using (var f = new FileStream(filler, FileMode.CreateNew)) f.SetLength(Math.Max(0, drive.AvailableFreeSpace - files * Bytes / 3));
             var first = new BackupRun(Options(source, folder)).Run();
             Assert.NotNull(first.Pause);
             Assert.Equal(PauseKind.DiskFull, first.Pause!.Kind);

@@ -19,6 +19,24 @@ public class CaseFolderTests : IDisposable
     static string? NoEnv(string _) => null;
 
     [Fact]
+    public void Removing_an_unused_case_folder_also_removes_the_PCPorter_folder_made_for_it_and_nothing_else()
+    {
+        // A drive refused after the folder was made (FAT32, too full) is left as it was found.
+        var first = CaseFolder.Create(_root, Now, "BOB-PC", NoEnv);
+        Assert.True(first.NewRoot);
+        CaseFolder.RemoveUnused(first);
+        Assert.Empty(Directory.GetFileSystemEntries(_root));
+
+        // A PCPorter folder that was there before (other backups in it) stays.
+        var kept = CaseFolder.Create(_root, Now, "BOB-PC", NoEnv);
+        var second = CaseFolder.Create(_root, Now, "BOB-PC", NoEnv);
+        Assert.False(second.NewRoot);
+        CaseFolder.RemoveUnused(second);
+        Assert.False(Directory.Exists(second.Path));
+        Assert.True(Directory.Exists(kept.Path));
+    }
+
+    [Fact]
     public void Case_folder_is_private_unique_and_not_indexed()
     {
         var a = CaseFolder.Create(_root, Now, "BOB-PC", NoEnv);

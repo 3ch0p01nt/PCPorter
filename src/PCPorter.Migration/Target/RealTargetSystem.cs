@@ -65,7 +65,7 @@ public sealed class RealTargetSystem : ITargetSystem, IDisposable
     {
         if (TestHost.Active)
             throw new InvalidOperationException("A restore onto this PC's real files and registry is refused inside a test run; tests use RealTargetSystem.Redirected.");
-        if (!userSid.StartsWith("S-1-5-", StringComparison.Ordinal) || userSid.Any(c => !(char.IsAsciiDigit(c) || c is 'S' or '-')))
+        if (!IsUserSid(userSid))
             throw new ArgumentException($"\"{userSid}\" is not a user SID.", nameof(userSid));
         var users = RegistryKey.OpenBaseKey(RegistryHive.Users, RegistryView.Registry64);
         var machine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
@@ -78,6 +78,14 @@ public sealed class RealTargetSystem : ITargetSystem, IDisposable
         }
         catch { users.Dispose(); machine.Dispose(); throw; }
     }
+
+    /// <summary>
+    /// A person's account: local or Microsoft account (S-1-5-21-...) or Entra ID work or school account (S-1-12-1-...),
+    /// the same two kinds the profile scan lists. Only digits and dashes follow, as it names a key under HKEY_USERS.
+    /// </summary>
+    internal static bool IsUserSid(string sid) =>
+        (sid.StartsWith("S-1-5-21-", StringComparison.Ordinal) || sid.StartsWith("S-1-12-1-", StringComparison.Ordinal))
+        && sid[2..].All(c => char.IsAsciiDigit(c) || c == '-') && !sid.EndsWith('-');
 
     /// <summary>
     /// The test target: files under &lt;<paramref name="root"/>&gt;\files, the three registry roots in

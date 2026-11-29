@@ -7,7 +7,11 @@ namespace PCPorter.Core.Case;
 
 public sealed class CaseLocationRejectedException(string message) : Exception(message);
 
-public sealed record CaseFolderInfo(string Path, IReadOnlyList<string> Warnings);
+public sealed record CaseFolderInfo(string Path, IReadOnlyList<string> Warnings)
+{
+    /// <summary>True when the PCPorter folder holding <see cref="Path"/> was made for it (it was not on the drive before).</summary>
+    public bool NewRoot { get; init; }
+}
 
 /// <summary>The file system of a volume: its name for messages, and whether it keeps per-file permissions (NTFS, ReFS).</summary>
 public sealed record VolumeFormat(string Name, bool KeepsPermissions);
@@ -36,7 +40,8 @@ public static class CaseFolder
         var warnings = FormatWarnings(formatOf(full));
 
         var root = Path.Combine(full, "PCPorter");
-        if (Directory.Exists(root)) RejectLinks(root);
+        bool newRoot = !Directory.Exists(root);
+        if (!newRoot) RejectLinks(root);
         else CreatePrivate(root, formatOf);
 
         var name = $"{Safe(computerName ?? Environment.MachineName)}_{now.UtcDateTime:yyyyMMdd'T'HHmmss'Z'}_{Convert.ToHexString(RandomNumberGenerator.GetBytes(3)).ToLowerInvariant()}";
@@ -46,7 +51,19 @@ public static class CaseFolder
         CreatePrivate(path, formatOf);
         new DirectoryInfo(path).Attributes |= FileAttributes.NotContentIndexed;
 
-        return new CaseFolderInfo(path, warnings);
+        return new CaseFolderInfo(path, warnings) { NewRoot = newRoot };
+    }
+
+    /// <summary>
+    /// Takes away a case folder nothing was saved in (the drive was refused after it was made), and the PCPorter folder
+    /// made for it when that is now empty, so the drive is left as it was found.
+    /// </summary>
+    /// <exception cref="IOException">A folder could not be removed.</exception>
+    public static void RemoveUnused(CaseFolderInfo folder)
+    {
+        if (Directory.Exists(folder.Path)) Directory.Delete(folder.Path, recursive: true);
+        var root = Path.GetDirectoryName(folder.Path)!;
+        if (folder.NewRoot && Directory.Exists(root) && !Directory.EnumerateFileSystemEntries(root).Any()) Directory.Delete(root);
     }
 
     /// <summary>Folder whose ACL allows only SYSTEM, Administrators and <see cref="PrivateSids()"/>; inherited by everything inside.

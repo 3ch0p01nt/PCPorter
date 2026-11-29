@@ -218,7 +218,8 @@ if ($DryRun) {
                 $v2 = Invoke-Pcp "verify-flipped-$fs" 'verify', '--from', $folder, '--mode', 'full', '--json'
                 Add-Check "B: verify finds the flipped byte on $fs (exit 1, one problem)" ($v2.Code -eq 1 -and @($v2.Json.problems).Count -eq 1) "exit $($v2.Code); $(@($v2.Json.problems) -join '; ')"
 
-                $t = Invoke-Pcp "topup-$fs" 'backup', '--offline', $oldOnSource, '--out', $drives[$fs].Root, '--verify', 'full', '--json', '--quiet'
+                # A top-up names the backup folder itself (--out at the drive starts a new backup beside it).
+                $t = Invoke-Pcp "topup-$fs" 'backup', '--offline', $oldOnSource, '--out', $folder, '--verify', 'full', '--json', '--quiet'
                 Add-Check "B: top-up on $fs copies only the bad copy again (exit 0, 1 file)" ($t.Code -eq 0 -and $t.Json.backupFolder -eq $folder -and $t.Json.copied -eq 1 -and $t.Json.verify.problems -eq 0) "exit $($t.Code); copied $($t.Json.copied)"
 
                 $runsBefore = Get-RunCount

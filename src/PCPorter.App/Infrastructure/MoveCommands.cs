@@ -222,7 +222,7 @@ public static class MoveCommands
                 var r = BackupSession.Verify(parse.GetValue(from)!, parse.GetValue(mode) == "quick" ? VerifyMode.Quick : VerifyMode.Full, cancel.Token);
                 int code = VerifyExit(r);
                 var problems = r.Problems.Select(p => Redactor.Redact($"{p.RelPath}: {p.Why}")).ToList();
-                var text = r.Ok ? $"Every copy checked out ({r.Checked:N0} files)." : $"{r.Problems.Count:N0} of {r.Checked:N0} copies did not match. Run the backup again on this drive to copy them again.\n" + string.Join("\n", problems.Take(50));
+                var text = r.Ok ? $"Every copy checked out ({r.Checked:N0} files)." : $"{r.Problems.Count:N0} of {r.Checked:N0} copies did not match. Run the backup again with --out \"{Path.TrimEndingDirectorySeparator(Path.GetFullPath(parse.GetValue(from)!))}\" to copy them again.\n" + string.Join("\n", problems.Take(50));
                 CliOutput.Done(asJson, new { mode = r.Mode.ToString().ToLowerInvariant(), @checked = r.Checked, problems }, text, [], code);
                 return code;
             }
