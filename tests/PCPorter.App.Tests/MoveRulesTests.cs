@@ -122,6 +122,16 @@ public sealed class MoveRulesTests
     }
 
     [Fact]
+    public void Only_the_sign_in_tasks_resume_argument_opens_the_window_instead_of_the_command_line()
+    {
+        Assert.True(Program.IsResume(["--resume", "20261128T101500Z_3fa2c1"]));
+        Assert.False(Program.IsResume(["--resume"]));
+        Assert.False(Program.IsResume(["--resume", ""]));
+        Assert.False(Program.IsResume(["scan", "--out", "E:\\"]));
+        Assert.False(Program.IsResume([]));
+    }
+
+    [Fact]
     public void A_restore_page_opens_only_from_inside_the_readable_pages_folder()
     {
         var root = Directory.CreateTempSubdirectory("pcporter-pages");

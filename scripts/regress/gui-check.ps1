@@ -801,7 +801,67 @@ function Invoke-MoveSection {
         Invoke-Id 'NextButton'      # Finish
         Check 'B.8' 'Finish returns to the Move page' (Present 'RestoreHere' 5) ''
 
-        Skip 'R.1' 'The restore wizard' 'task 6.3'
+        # 6.3 The restore wizard -----------------------------------------------------------------------------------------
+        if (-not $case) { Skip 'R.1' 'Restore wizard' 'the backup did not finish, so there is nothing to restore'; return }
+        Invoke-Id 'RestoreHere'
+        $r1 = Wait-StepLike 'RStepTitle' 'Step 1 of 6*' 10
+        Set-Value 'BackupPath' $case[0].FullName
+        Invoke-Id 'RNextButton'
+        $r2 = Wait-StepLike 'RStepTitle' 'Step 2 of 6*' 60
+        $scan = Wait-Until { $t = Text-Of 'ScanText'; if ($t) { $t } } 60
+        Check 'R.1' 'Restore steps 1-2: the backup opens and is scanned (test mode: no Defender run)' ($r1 -and $r2 -and "$scan" -like 'Test mode*') "steps=$r1/$r2; scan '$scan'"
+        Wait-Enabled 'RNextButton' 30 | Out-Null
+        Invoke-Id 'RNextButton'
+        $r3 = Wait-StepLike 'RStepTitle' 'Step 3 of 6*' 30
+        $pair = Get-ComboText (El 'Pair-bob' 5)
+        Check 'R.2' "Restore step 3: bob from the old PC goes into this PC's account by default" ($r3 -and "$pair" -like "Into dennis*") "step 3=$r3; bob -> '$pair'"
+        Invoke-Id 'RNextButton'
+        $r4 = Wait-StepLike 'RStepTitle' 'Step 4 of 6*' 120
+        $totals = Text-Of 'ReviewTotals'
+        $tree = El 'ReviewTree' 5
+        $filesBox = if ($tree) { $tree.FindAll($TS::Descendants, (Cond $AE::ControlTypeProperty $CT::CheckBox)) | Where-Object { $_.Current.Name -like 'Files.*' } | Select-Object -First 1 } else { $null }
+        $state0 = if ($filesBox) { Get-ToggleOf $filesBox } else { '?' }
+        if ($filesBox) { Toggle-Box $filesBox }
+        $state1 = if ($filesBox) { Get-ToggleOf $filesBox } else { '?' }
+        $totals1 = Text-Of 'ReviewTotals'
+        if ($filesBox -and $state1 -ne 'On') { Toggle-Box $filesBox }
+        if ($filesBox -and (Get-ToggleOf $filesBox) -ne 'On') { Toggle-Box $filesBox }
+        $totals2 = Text-Of 'ReviewTotals'
+        Check 'R.3' 'Restore step 4: the review tree with three-state ticks; unticking Files changes the totals, ticking it ticks all again' ($r4 -and $filesBox -and $totals -like '*ticked*' -and $totals1 -ne $totals2) "step 4=$r4; Files box $state0 -> $state1 -> $(if ($filesBox) { Get-ToggleOf $filesBox }); totals '$totals' / '$totals1' / '$totals2'"
+        Invoke-Id 'RNextButton'
+        $r5 = Wait-StepLike 'RStepTitle' 'Step 5 of 6*' 10
+        $r6 = Wait-Results 300
+        $rstatus = Text-Of 'RStatus'
+        Check 'R.4' 'Restore steps 5-6: the run (the guided browser imports answered Done), then the results' ($r5 -and $r6 -and ($rstatus -like 'Restore done*' -or $rstatus -like '*with problems*' -or $rstatus -like 'Almost done*')) "run=$r5; results=$([bool]$r6); status '$rstatus'"
+        $runs = @(Get-ChildItem -LiteralPath (Join-Path $mf 'pcporter\restore') -Directory -ErrorAction SilentlyContinue)
+        $migration = $runs.Count -eq 1 -and (Test-Path -LiteralPath (Join-Path $runs[0].FullName 'Migration.html'))
+        Check 'R.5' 'Results: Migration.html written; Open it, the checklist, Did we miss anything, Undo offered' ($migration -and (Present 'OpenMigration') -and (Present 'MissCheckButton') -and (Present 'UndoButton') -and (Present 'DeleteSecrets')) "runs $($runs.Count); Migration.html=$migration (not opened: it would start a browser)"
+        if (Present 'RetryFailed' 1) {
+            Invoke-Id 'RetryFailed'
+            Start-Sleep -Seconds 1
+            $again = Wait-Results 120
+            Check 'R.6' 'Retry failed tries the failed steps again' ([bool]$again -and -not (Present 'RetryFailed' 1)) "status '$(Text-Of 'RStatus')'"
+        }
+        else { Skip 'R.6' 'Retry failed' 'nothing failed in this run' }
+        Invoke-Id 'MissCheckButton'
+        $miss = Wait-Until { $t = Text-Of 'MissSummary'; if ($t) { $t } } 60
+        Check 'R.7' 'Did we miss anything? checks the new PC against the backup' ([bool]$miss) "'$miss'"
+        Invoke-Id 'DeleteSecrets'
+        $d = Find-Dialog 'Delete the secrets' 15
+        if ($d) { $dt = Dialog-Text $d; Click-DialogButton $d '6' 'Yes' }
+        $deleted = Wait-Until { (Text-Of 'RStatus') -like '*secret files deleted*' } 30
+        $left = @(Get-ChildItem -LiteralPath (Join-Path $case[0].FullName 'secrets') -Recurse -File -ErrorAction SilentlyContinue).Count
+        Check 'R.8' 'Delete the secrets asks first (what and that it cannot be undone), then the backup has no secret file left' ($d -and $dt -match 'cannot be undone' -and $deleted -and $left -eq 0) "asked=$([bool]$d); deleted=$([bool]$deleted); secret files left $left"
+        $restored = @(Get-ChildItem -LiteralPath (Join-Path $mf 'newpc\files') -Recurse -File -ErrorAction SilentlyContinue).Count
+        Invoke-Id 'UndoButton'
+        $d = Find-Dialog 'Undo the restore' 15
+        if ($d) { Click-DialogButton $d '6' 'Yes' }
+        $undone = Wait-Until { (Text-Of 'RStatus') -like 'The restore was undone*' } 120
+        $after = @(Get-ChildItem -LiteralPath (Join-Path $mf 'newpc\files') -Recurse -File -ErrorAction SilentlyContinue).Count
+        Check 'R.9' 'Undo asks first, then puts the new PC back (files the restore added are gone)' ($d -and $undone -and $after -lt $restored) "asked=$([bool]$d); undone=$([bool]$undone); files on the fake new PC $restored -> $after"
+        Invoke-Id 'RNextButton'      # Finish
+        Check 'R.10' 'Finish returns to the Move page; no unfinished restore is offered' ((Present 'RestoreHere' 5) -and -not (Present 'UnfinishedCard' 2)) ''
+        Skip 'R.11' 'Restore from the old drive directly, from a disk image, Finish my move, the sign-in task start' 'unit tests cover their decisions (RestoreSessionTests, MoveRulesTests); end to end they are on the smoke list (disk images need administrator rights, Finish my move a second account, the sign-in task a real sign-in)'
     }
     finally {
         if ($script:App) { Stop-App | Out-Null }

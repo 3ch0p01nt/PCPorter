@@ -21,12 +21,15 @@ public static class Program
     {
         App.HardenDllSearch();
         // Started from inside the zip, or a native DLL is gone (antivirus): say what to do in plain words.
-        if (!StartupCheck.Passes(cli: args.Length > 0)) return ExitCodes.Failed;
+        if (!StartupCheck.Passes(cli: args.Length > 0 && !IsResume(args))) return ExitCodes.Failed;
 
         var app = new App();
         app.InitializeComponent();
         return app.Run();
     }
+
+    /// <summary>The sign-in task's start (plan 8): <c>--resume &lt;run&gt;</c> opens the window on the restore's results, not the command line.</summary>
+    public static bool IsResume(string[] args) => args is ["--resume", { Length: > 0 }];
 }
 
 public partial class App : Application
@@ -44,7 +47,8 @@ public partial class App : Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
-        bool cli = e.Args.Length > 0;
+        bool resume = Program.IsResume(e.Args);
+        bool cli = e.Args.Length > 0 && !resume;
 
         if (cli) ConsoleAttach.Apply();   // the caller's console, for each stream that is not redirected
 
@@ -85,8 +89,27 @@ public partial class App : Application
         CrashHandler.Install(this);
         base.OnStartup(e);
         Log.Information("PCPorter started");
+        if (resume) PrepareResume(e.Args[1]);
         new MainWindow().Show();
         if (AppInfo.IsElevated) _ = Task.Run(CleanUpShadowCopies);
+    }
+
+    /// <summary>
+    /// The sign-in task started PCPorter to finish a restore: only a pending run, and only from the admin-only, hash-checked
+    /// copy (hard rule 13). Otherwise the app opens as usual and the owner continues from Move to my new PC.
+    /// </summary>
+    static void PrepareResume(string runId)
+    {
+        string? why;
+        try { why = Move.RestoreSession.ResumeRefusal(Move.MoveTools.Current.Paths(), runId, Environment.ProcessPath, PCPorter.Migration.Restore.AdminOwnership.Instance); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or Microsoft.Data.Sqlite.SqliteException)
+        {
+            why = ex.Message;
+        }
+        Views.MovePage.PendingResume = why is null ? runId : null;
+        PCPorter.App.MainWindow.FirstPage = typeof(Views.MovePage);
+        if (why is null) Log.Information("Started by the sign-in task: finishing restore run {Run}", runId);
+        else Log.Warning("Started by the sign-in task, but the restore is not continued by itself: {Why}", why);
     }
 
     /// <summary>Another start asked: restore and activate the open window.</summary>

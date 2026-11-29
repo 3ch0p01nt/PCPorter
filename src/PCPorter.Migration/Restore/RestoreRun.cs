@@ -54,6 +54,12 @@ public sealed record RestoreRunOptions
     /// the sign-in task.
     /// </summary>
     public bool AfterSignIn { get; init; }
+    /// <summary>
+    /// "Fix" from "Did we miss anything?" (plan 10): the selected actions run again even when an earlier run of this
+    /// backup did them (the owner deleted the file since, an app was removed). Without it such actions are skipped as
+    /// done earlier.
+    /// </summary>
+    public bool Redo { get; init; }
 }
 
 /// <summary>What the sign-in task needs: the scheduler, PCPorter's running EXE, and whether the paired account is an administrator.</summary>
@@ -118,7 +124,7 @@ public sealed class RestoreRun(RestoreRunOptions options)
         var target = new JournalledTarget(context.Target, journal, store);
         var run = context with { Target = target };
         var undo = new UndoServices { Items = options.Items, Context = context, Tasks = options.SignIn?.Tasks };
-        var earlier = RestoreRuns.DoneKeys(options.Paths, backupId, runId);
+        var earlier = options.Redo ? new HashSet<(string, string)>() : RestoreRuns.DoneKeys(options.Paths, backupId, runId);
         var blocked = options.Scan?.Blocked(context.Backup) ?? context.Blocked;
         var byId = options.Items.ToDictionary(i => i.Id, StringComparer.Ordinal);
 
