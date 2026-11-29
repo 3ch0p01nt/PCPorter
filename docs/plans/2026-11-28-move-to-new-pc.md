@@ -390,7 +390,8 @@ Windows Security (an October 2026 update greyed the switch out until fixed). Spi
 3. **If PCPorter runs** (SAC off or in evaluation): full restore.
 4. **If it cannot run**, everything important still works by hand, from the plain backup:
    - Files: one elevated `robocopy "<backup>\files\users\<name>" "C:\Users\<you>" /E /B /COPY:DAT` line per user (the
-     backup's ACL names the old PC's accounts; `/B` reads them as an administrator; never `/MIR`).
+     backup's ACL names the old PC's accounts; `/B` reads them as an administrator; never `/MIR`). The lines use
+     `%USERPROFILE%`, so HOW-TO tells the owner to type `cmd` first (Terminal (Admin) opens PowerShell).
    - Apps: `winget import -i apps\winget-import.json --ignore-versions --ignore-unavailable --accept-package-agreements
      --accept-source-agreements` (winget is Microsoft-signed).
    - Wi-Fi: one `netsh wlan add profile filename="..."` line per network.
@@ -412,7 +413,8 @@ Windows Security (an October 2026 update greyed the switch out until fixed). Spi
   Retry/Undo; link to the checklist.
 - **CHECKLIST.html** (static): manual steps with tick boxes (kept in the browser), `ms-settings:` deep links.
 - **Did we miss anything?** (after restore): re-inventory the new PC (apps, Wi-Fi, fonts, printers, file counts per
-  folder) against the backup; green/red list with "Fix" (re-run that item) or "Open setting".
+  folder) against the backup; green/red list with "Fix" (re-run that item) or "Open setting". Only apps the backup
+  ticked by default are checked ("probably" matches and apps unused for a year are the owner's choice).
 - **Before you wipe the old PC:** backup verified, restore checked, passkeys re-enrolled, seats released, BitLocker key
   saved, browser passwords imported, then how to reset (Settings > System > Recovery > Reset this PC > Remove everything,
   clean the drive), with the SSD/HDD note.
