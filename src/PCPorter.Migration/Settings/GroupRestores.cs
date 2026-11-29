@@ -96,6 +96,27 @@ public sealed class InputRestore() : RegistryGroupRestore(WindowsSettings.Input)
     }
 }
 
+/// <summary>
+/// Region, languages and keyboards (task 4.4d): formats, the language list and the keyboards (input methods) into the
+/// signed-in user's hive. Language packs are not installed (Windows downloads them when the owner adds the language);
+/// the time zone is the PC's and is only reported (Windows usually sets it by itself).
+/// </summary>
+public sealed class RegionRestore() : RegistryGroupRestore(WindowsSettings.Region)
+{
+    protected override void Extra(SettingsRestoreContext context, SettingsUser user, CancellationToken ct)
+    {
+        if (user.Facts?.TryGetValue("languages", out var languages) == true)
+            context.Notes.Add($"Languages on the old PC: {languages}. A language this PC does not have yet: add it in Settings > Time & language > Language & region.");
+        context.Notes.Add("Formats and keyboards take effect the next time you sign in.");
+    }
+
+    protected override void Machine(SettingsRestoreContext context, SettingsPayload payload, CancellationToken ct)
+    {
+        if (payload.Facts?.TryGetValue("timeZone", out var zone) == true)
+            context.Notes.Add($"The old PC's time zone was \"{zone}\": check it in Settings > Time & language > Date & time (it is not changed here).");
+    }
+}
+
 /// <summary>The groups whose restore is built, by id (the rest are restored in later steps or are checklist only).</summary>
 public static class SettingsRestores
 {
@@ -104,5 +125,6 @@ public static class SettingsRestores
         new AppearanceRestore(),
         new ExplorerRestore(),
         new InputRestore(),
+        new RegionRestore(),
     }.ToDictionary(r => r.GroupId, StringComparer.Ordinal);
 }
