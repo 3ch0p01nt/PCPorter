@@ -68,6 +68,12 @@ public interface ITargetSystem
     /// <returns>False when the folder still holds something.</returns>
     bool DeleteEmptyFolder(string path);
 
+    /// <summary>
+    /// Whether the new PC has a fixed drive with this letter (plan 7.1: another drive's data goes back to the same letter
+    /// when it exists). C: always does.
+    /// </summary>
+    bool DriveExists(char letter);
+
     /// <exception cref="InvalidOperationException">PCPorter does not run as the signed-in user (<see cref="CallerIsUser"/>).</exception>
     void ActAsCaller(CallerOperation operation);
 }
@@ -124,6 +130,12 @@ public static class TargetRules
             if (s.Length == 0 || s is "." or ".." || s.Any(c => char.IsControl(c) || c is '/' or ':' or '*' or '?' or '"' or '<' or '>' or '|'))
                 throw new TargetRefusedException($"\"{path}\" has an empty or invalid name.");
         return path;
+    }
+
+    /// <exception cref="TargetRefusedException">Not a drive letter.</exception>
+    public static void CheckDrive(char letter)
+    {
+        if (!char.IsAsciiLetter(letter)) throw new TargetRefusedException($"\"{letter}\" is not a drive letter.");
     }
 
     static bool Under(string key, string prefix) =>

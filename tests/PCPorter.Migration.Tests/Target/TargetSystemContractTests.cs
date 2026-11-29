@@ -220,6 +220,23 @@ public abstract class TargetSystemContractTests : IDisposable
         Assert.Equal(7, Operations.Count(o => o.Writes));                          // refused attempts are recorded too
     }
 
+    /// <summary>Gives the current target a fixed drive with this letter.</summary>
+    protected abstract void PlantDrive(char letter);
+
+    [Fact]
+    public void C_and_planted_drives_exist_and_others_do_not()
+    {
+        var t = Create();
+        Assert.True(t.DriveExists('C'));
+        Assert.True(t.DriveExists('c'));
+        Assert.False(t.DriveExists('Q'));
+        PlantDrive('Q');
+        Assert.True(t.DriveExists('q'));
+        Assert.Throws<TargetRefusedException>(() => t.DriveExists('1'));
+        Assert.All(Operations, o => Assert.False(o.Writes));
+        Assert.Contains(Operations, o => o.Verb == "drive-exists");
+    }
+
     protected static byte[] Read(ITargetSystem t, string path)
     {
         using var s = t.OpenRead(path);
@@ -235,6 +252,7 @@ public sealed class FakeTargetContractTests : TargetSystemContractTests
     protected override ITargetSystem Create(bool callerIsUser = true) => _target = new FakeTargetSystem(Sid, callerIsUser);
     protected override IReadOnlyList<TargetOperation> Operations => _target!.Operations;
     protected override IReadOnlyList<CallerOperation> CallerOperations => _target!.CallerOperations;
+    protected override void PlantDrive(char letter) => _target!.PlantDrive(letter);
 }
 
 /// <summary>The real target in test mode: a temp folder and private hives; the same contract, plus what only Windows can show.</summary>
@@ -253,6 +271,8 @@ public sealed class RedirectedTargetContractTests : TargetSystemContractTests
 
     protected override IReadOnlyList<TargetOperation> Operations => _ops;
     protected override IReadOnlyList<CallerOperation> CallerOperations => _target!.CallerOperations;
+    /// <summary>A drive of the redirected target is its folder under files\.</summary>
+    protected override void PlantDrive(char letter) => Directory.CreateDirectory(Path.Combine(Root, "files", letter.ToString()));
 
     public override void Dispose()
     {

@@ -17,6 +17,7 @@ public sealed class FakeTargetSystem(string userSid = "S-1-5-21-9999-8888-7777-1
     readonly HashSet<string> _folders = new(Ci);
     readonly Dictionary<(RegistryRoot Root, string Key), Dictionary<string, TargetValue>> _keys = new(new KeyComparer());
     readonly List<TargetOperation> _operations = [];
+    readonly HashSet<char> _drives = ['C'];
 
     public string UserSid { get; } = userSid;
     public bool CallerIsUser { get; } = callerIsUser;
@@ -32,6 +33,13 @@ public sealed class FakeTargetSystem(string userSid = "S-1-5-21-9999-8888-7777-1
         TargetRules.CheckFile(path);
         _files[path] = [.. content];
         AddFolders(path);
+        return this;
+    }
+
+    /// <summary>A fixed drive besides C: (D: for a second disk).</summary>
+    public FakeTargetSystem PlantDrive(char letter)
+    {
+        _drives.Add(char.ToUpperInvariant(letter));
         return this;
     }
 
@@ -114,6 +122,12 @@ public sealed class FakeTargetSystem(string userSid = "S-1-5-21-9999-8888-7777-1
         if (_files.Keys.Concat(_folders).Any(p => p.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))) return false;
         _folders.Remove(path);
         return true;
+    }
+
+    public bool DriveExists(char letter)
+    {
+        Record(TargetOpKind.File, "drive-exists", $"{letter}:", false, () => TargetRules.CheckDrive(letter));
+        return _drives.Contains(char.ToUpperInvariant(letter));
     }
 
     public void ActAsCaller(CallerOperation operation)

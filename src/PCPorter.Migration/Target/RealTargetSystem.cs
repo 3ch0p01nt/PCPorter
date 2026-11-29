@@ -259,6 +259,19 @@ public sealed class RealTargetSystem : ITargetSystem, IDisposable
         return true;
     }
 
+    /// <summary>
+    /// A fixed, ready drive (an internal disk; never a removable one such as a USB stick). Test mode: C: and every drive
+    /// folder under the test root's files\ (made by the test).
+    /// </summary>
+    public bool DriveExists(char letter)
+    {
+        Record(TargetOpKind.File, "drive-exists", $"{letter}:", false, () => TargetRules.CheckDrive(letter));
+        letter = char.ToUpperInvariant(letter);
+        if (_fileRoot is not null) return letter == 'C' || Directory.Exists(Path.Combine(_fileRoot, letter.ToString()));
+        var drive = new DriveInfo(letter + @":\");
+        return drive.DriveType == DriveType.Fixed && drive.IsReady;
+    }
+
     /// <summary>The path Windows is asked for: the path itself (\\?\ form), or its place under the test root.</summary>
     string Map(string path) => LongPath.Prefix(_fileRoot is null ? path : Path.Combine(_fileRoot, path[..1].ToUpperInvariant(), path[3..]));
 

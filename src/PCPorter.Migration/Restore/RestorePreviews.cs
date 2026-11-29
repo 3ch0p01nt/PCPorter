@@ -11,7 +11,8 @@ public static class RestorePreviews
 
     /// <summary>
     /// The new PC's path for a backup row's relative path (plan 7.1): a user's profile through the pairing, the Public
-    /// folder as it is, data folders of the old C: drive at the same place, other drives under C:\From old PC\&lt;letter&gt;.
+    /// folder as it is, data folders of the old C: drive at the same place, another drive's data on the same letter when
+    /// the new PC has that drive (and the backup is not read from it), else under C:\From old PC\&lt;letter&gt;.
     /// Null with the reason when it is not restored now.
     /// </summary>
     public static (string? Path, string? Why) TargetOf(RestoreContext context, string relPath)
@@ -29,13 +30,19 @@ public static class RestorePreviews
         else if (parts[0].Equals("drives", StringComparison.OrdinalIgnoreCase) && parts[1].Length == 1 && char.IsAsciiLetter(parts[1][0]))
         {
             var letter = char.ToUpperInvariant(parts[1][0]);
-            path = letter == 'C' ? @"C:\" + parts[2] : $@"C:\{FromOldPc}\{letter}\{parts[2]}";
+            path = letter == 'C' ? @"C:\" + parts[2]
+                : letter != BackupDrive(context) && context.Target.DriveExists(letter) ? $@"{letter}:\{parts[2]}"
+                : $@"C:\{FromOldPc}\{letter}\{parts[2]}";
         }
         else why = "Not part of a user's folder or a drive.";
         if (path is null) return (null, why);
         try { return (TargetRules.CheckFile(path), null); }
         catch (TargetRefusedException e) { return (null, e.Message); }
     }
+
+    /// <summary>The drive the backup is read from (the backup drive, or the old disk plugged in): never a destination.</summary>
+    static char? BackupDrive(RestoreContext context) =>
+        context.Backup.ScanRoot is { Length: >= 2 } root && root[1] == ':' && char.IsAsciiLetter(root[0]) ? char.ToUpperInvariant(root[0]) : null;
 
     /// <summary>What is at <paramref name="path"/> on the new PC compared with the backed-up file (plan 1.1 "file conflicts").</summary>
     public static FileConflict Conflict(RestoreContext context, string path, BackupEntry entry)

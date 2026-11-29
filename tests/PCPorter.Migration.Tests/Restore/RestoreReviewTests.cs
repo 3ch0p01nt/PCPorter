@@ -142,6 +142,25 @@ public sealed class RestoreReviewTests : IDisposable
     }
 
     [Fact]
+    public void Another_drive_s_data_goes_back_to_the_same_letter_when_the_new_PC_has_that_drive()
+    {
+        var target = new FakeTargetSystem(Me).PlantDrive('D');
+        var beach = Review(Small(), target).Items.Single().Groups.SelectMany(g => g.Entries).Single(e => e.Key == @"drives\D\Photos\2019\beach.jpg");
+        Assert.Equal(@"D:\Photos\2019\beach.jpg", beach.Label);
+        Assert.Contains(target.Operations, o => o.Verb == "drive-exists" && o.Target == "D:");
+        Assert.Empty(target.Writes);
+    }
+
+    [Fact]
+    public void A_drive_letter_that_is_the_backup_itself_is_not_written_into()
+    {
+        var reader = new FakeBackupReader(@"D:\PCPorter\OLDPC_20261128T100000Z_abc123").AddUser("S-1-5-21-9-9-9-1001", "bob")
+            .AddFile(@"drives\D\Photos\beach.jpg", [1]);
+        var beach = Review(reader, new FakeTargetSystem(Me).PlantDrive('D')).Items.Single().Groups.SelectMany(g => g.Entries).Single();
+        Assert.Equal(@"C:\From old PC\D\Photos\beach.jpg", beach.Label);
+    }
+
+    [Fact]
     public void Defender_findings_are_blocked_in_the_review()
     {
         var reader = Small();
