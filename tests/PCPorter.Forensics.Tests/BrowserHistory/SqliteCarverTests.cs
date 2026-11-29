@@ -421,15 +421,12 @@ public class SqliteCarverTests
             using (live)
             {
                 byte[] big = [.. main, .. RandomBytes(50 << 20, 9)];     // worst case: every byte is free space
-                // Processor time, not wall-clock time: the full test level runs several test projects at once, which
-                // slowed the wall clock to 11.6 s once while the carver itself needed about 3 s. This class runs
-                // alone in its process (collection above), so the process's processor time is the carver's.
-                var me = Process.GetCurrentProcess();
-                var cpuBefore = me.TotalProcessorTime;
-                var r = SqliteCarver.Chromium(Chrome(dir), big, null, live, Now);
-                me.Refresh();
-                var cpu = me.TotalProcessorTime - cpuBefore;
-                Assert.Empty(r.Visits);
+                // Processor time of the carver's own thread, not wall-clock or process time: the full test level runs
+                // several test projects at once (the wall clock reached 11.6 s once while the carver needed about 3 s),
+                // and the process time also counts other tests' threads and the garbage collector under memory pressure.
+                SqliteCarver.Result? r = null;
+                var cpu = ThreadCpu.Of(() => r = SqliteCarver.Chromium(Chrome(dir), big, null, live, Now));
+                Assert.Empty(r!.Visits);
                 Assert.True(cpu < TimeSpan.FromSeconds(8), $"used {cpu.TotalSeconds:F1} s of processor time");
             }
         }

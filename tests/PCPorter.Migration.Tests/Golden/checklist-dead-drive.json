@@ -1,0 +1,137 @@
+{
+  "fromRunningPc": false,
+  "entries": [
+    {
+      "id": "accounts/microsoft-account",
+      "section": "accounts",
+      "title": "Sign in with your Microsoft account",
+      "detail": "Sign in on the new PC with the same Microsoft account, so OneDrive, the Store and your settings come back.",
+      "link": "ms-settings:yourinfo",
+      "liveOnly": false
+    },
+    {
+      "id": "accounts/vpn",
+      "section": "accounts",
+      "title": "VPN",
+      "detail": "VPN: enter the VPN passwords again on the new PC (Windows does not keep them in the connection list).",
+      "liveOnly": false
+    },
+    {
+      "id": "browsers/sync-firefox-default-release",
+      "section": "browsers",
+      "title": "Firefox: import your bookmarks and sign in to sync",
+      "detail": "Import bookmarks-Firefox-default-release.html (Firefox: Bookmarks > Manage bookmarks > Import and Backup > Import Bookmarks from HTML), then sign in to Firefox to sync. Set your search engine, home page and start pages again. Add your 2 extension(s) again from the list (the ones not from a store are marked: check them first).",
+      "liveOnly": false
+    },
+    {
+      "id": "browsers/sync-google-chrome-bob",
+      "section": "browsers",
+      "title": "Google Chrome: import your bookmarks and sign in to sync",
+      "detail": "Import bookmarks-Google-Chrome-Bob.html (chrome://settings/importData), then sign in to Google Chrome to sync. Set your search engine, home page and start pages again. Add your 2 extension(s) again from the list (the ones not from a store are marked: check them first).",
+      "liveOnly": false
+    },
+    {
+      "id": "browsers/sync-microsoft-edge-default",
+      "section": "browsers",
+      "title": "Microsoft Edge: import your bookmarks and sign in to sync",
+      "detail": "Import bookmarks-Microsoft-Edge-Default.html (edge://settings/importData), then sign in to Microsoft Edge to sync. Set your search engine, home page and start pages again.",
+      "liveOnly": false
+    },
+    {
+      "id": "browsers/passwords",
+      "section": "browsers",
+      "title": "Browser passwords",
+      "detail": "They cannot be read from an old drive. Turn on your browser's sync on the new PC, or export them from your password manager.",
+      "liveOnly": true
+    },
+    {
+      "id": "wifi/wi-fi-home-wifi",
+      "section": "wifi",
+      "title": "Wi-Fi \"Home WiFi\"",
+      "detail": "Wi-Fi \"Home WiFi\": enter its password again on the new PC (it can only be read on the running old PC).",
+      "liveOnly": true
+    },
+    {
+      "id": "security/certificates-with-private-keys",
+      "section": "security",
+      "title": "Certificates with private keys",
+      "detail": "Certificates with private keys (for example for e-mail signing or work sign-in): export them on the old PC (certmgr.msc) or get them again from whoever issued them.",
+      "liveOnly": true
+    },
+    {
+      "id": "security/passkeys",
+      "section": "security",
+      "title": "Passkeys and Windows Hello cannot move",
+      "detail": "Set up Windows Hello (face, fingerprint, PIN) on the new PC, and add a passkey for the new PC in the accounts that use passkeys, before you wipe the old PC.",
+      "link": "ms-settings:signinoptions",
+      "liveOnly": false
+    },
+    {
+      "id": "security/authenticator",
+      "section": "security",
+      "title": "Authenticator apps",
+      "detail": "Your authenticator app stays on your phone. If you used one on the old PC, move its accounts before you wipe it.",
+      "liveOnly": false
+    },
+    {
+      "id": "security/bitlocker",
+      "section": "security",
+      "title": "Save your BitLocker recovery key",
+      "detail": "If the old PC's drive is encrypted, keep its recovery key until you are sure everything moved.",
+      "link": "https://aka.ms/myrecoverykey",
+      "liveOnly": false
+    },
+    {
+      "id": "security/credentials",
+      "section": "security",
+      "title": "Saved sign-ins",
+      "detail": "Credential Manager entries cannot be read from an old drive; sign in again where apps or network drives ask.",
+      "liveOnly": true
+    },
+    {
+      "id": "licences/windows",
+      "section": "licences",
+      "title": "Windows activation",
+      "detail": "The new PC comes with its own Windows licence; an OEM licence stays with the old PC.",
+      "link": "ms-settings:activation",
+      "liveOnly": false
+    },
+    {
+      "id": "devices/printer-office-laser",
+      "section": "devices",
+      "title": "Add the printer Office Laser again",
+      "detail": "Install its driver (HP Universal Printing PCL 6) and add it in Settings (it was on IP_192.168.1.50).",
+      "link": "ms-settings:printers",
+      "liveOnly": false
+    },
+    {
+      "id": "apps/default-apps",
+      "section": "apps",
+      "title": "Choose your default apps",
+      "detail": "Windows does not let programs set them: pick your browser, mail and photo apps in Settings.",
+      "link": "ms-settings:defaultapps",
+      "liveOnly": false
+    },
+    {
+      "id": "apps/start-pins",
+      "section": "apps",
+      "title": "Pin your apps to Start",
+      "detail": "From an old drive Start pins cannot be carried over: pin your apps again (the list of the old taskbar pins is in the backup).",
+      "liveOnly": true
+    },
+    {
+      "id": "apps/app-portatool",
+      "section": "apps",
+      "title": "Install PortaTool",
+      "detail": "A portable app: its folder is in the backup; programs are not copied, so download it again. Not used on the old PC since 2024-01-15.",
+      "liveOnly": false
+    },
+    {
+      "id": "apps/app-tool",
+      "section": "apps",
+      "title": "Install Tool",
+      "detail": "Not in winget: download it from the maker.",
+      "liveOnly": false
+    }
+  ]
+}
