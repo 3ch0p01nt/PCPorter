@@ -265,10 +265,13 @@ without keys + "re-enter the password"); hosts file (merge; entries that redirec
 restored); power plan; startup apps (installed ones only); non-Microsoft scheduled tasks (unsigned disabled until
 reviewed); VPN connections (`rasphone.pbk`, no passwords); Quick Access pins; desktop icon layout (warn when the
 resolution differs); sound scheme.
-- **Acts-as-caller operations** (`Add-Printer`, mapped drives through the API, `rasphone.pbk` in `%AppData%`,
+- **Acts-as-caller operations** (`Add-Printer`,
   `SystemParametersInfo` with SPIF_UPDATEINIFILE, Start pins, Store installs) affect the account running PCPorter. Each
   `ITargetSystem` operation declares **Registry**, **File** or **ActsAsCaller**; when the signed-in and elevated accounts
-  differ (`InteractiveUser.Differ`), ActsAsCaller operations move to "Finish my move" or the checklist.
+  differ (`InteractiveUser.Differ`), ActsAsCaller operations move to "Finish my move" or the checklist. Mapped drives are written to
+  `HKEY_USERS\<SID>\Network` and `rasphone.pbk` as a file in the paired user's profile, so both are right whichever
+  account runs PCPorter. The time zone is only reported (machine-wide, not allowlisted). Shortcuts that start a program
+  are held back and put back after the apps step, only when that program is on the new PC.
 - **Other paired users and new accounts:** settings are kept in the backup and applied by **Finish my move** when that
   user signs in (no loading of another user's hive).
 - **Needs sign-out first:** desktop icon positions are set by the sign-in task (section 8) through
@@ -432,7 +435,7 @@ no user-writable winget; quarantine; no AV/DPAPI copies; secrets only in `secret
 9. Nothing is written to the new PC before the review click; `--plan-only` writes nothing (fake target asserts zero writes).
 10. Registry writes only under `HKEY_USERS\<signed-in SID>`, `HKEY_USERS\<SID>_Classes` and allowlisted machine keys
     (SystemRestore frequency, the sign-in task, machine-wide Wi-Fi via netsh, taskbar layout policy, fonts,
-    environment); a test asserts the set. No item calls an ActsAsCaller API outside `ITargetSystem` (test).
+    environment, the active power plan through `IPowerPlans`); a test asserts the set. No item calls an ActsAsCaller API outside `ITargetSystem` (test).
 11. No secret outside `secrets\` and the marked undo copies (canary test over files, logs, reports, case.db).
 12. Undo returns a fake target byte-for-byte to its pre-restore state.
 13. Nothing elevated starts from a user-writable location (the sign-in task runs only the admin-only, hash-checked copy).
