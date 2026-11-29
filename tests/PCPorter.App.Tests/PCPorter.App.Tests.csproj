@@ -23,6 +23,8 @@
   <ItemGroup>
     <!-- The app's non-UI classes (shell rules, command-line commands) are tested here; no window is ever opened. -->
     <ProjectReference Include="..\..\src\PCPorter.App\PCPorter.App.csproj" />
+    <!-- The fake old PC drive and the fakes of the move's sessions (tasks 6.2, 6.3). -->
+    <ProjectReference Include="..\PCPorter.TestKit\PCPorter.TestKit.csproj" />
   </ItemGroup>
 
 </Project>

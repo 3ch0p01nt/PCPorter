@@ -1,0 +1,69 @@
+<Page x:Class="PCPorter.App.Views.MovePage"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+      xmlns:local="clr-namespace:PCPorter.App.Views"
+      Title="Move to my new PC">
+  <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto">
+    <Grid Margin="32" MaxWidth="980" HorizontalAlignment="Left">
+      <!-- The three entries and Finish my move; a wizard replaces them while it is open (the page is cached, so a
+           running backup or restore survives clicking elsewhere). -->
+      <StackPanel x:Name="Entries">
+        <TextBlock Text="Move to my new PC" FontSize="28" FontWeight="SemiBold" />
+        <TextBlock TextWrapping="Wrap" Opacity="0.8" Margin="0,6,0,8"
+                   Text="Back up the old PC to a USB drive, then restore it onto the new one: your files, apps (installed fresh), settings, Wi-Fi and browsers. Nothing is written to the new PC before you have looked at the plan, and everything can be undone." />
+        <TextBlock x:Name="TestModeNote" Visibility="Collapsed" TextWrapping="Wrap" Margin="0,0,0,8" FontWeight="SemiBold"
+                   Foreground="{DynamicResource SystemFillColorCautionBrush}"
+                   Text="Test mode: PCPorter uses a fake old PC and a fake new PC in a temporary folder. Nothing on this PC is backed up or changed." />
+        <UniformGrid Columns="3" Margin="0,8,0,0">
+          <ui:CardAction x:Name="BackUpThisPc" Margin="0,0,12,0" Icon="{ui:SymbolIcon Save24}" Click="BackUpThisPc_Click"
+                         AutomationProperties.Name="Back up this PC">
+            <StackPanel>
+              <TextBlock Text="Back up this PC" FontSize="20" FontWeight="SemiBold" />
+              <TextBlock Text="On the old PC: copy everything to a USB drive. You can keep using the PC meanwhile."
+                         TextWrapping="Wrap" Opacity="0.8" Margin="0,4,0,0" />
+            </StackPanel>
+          </ui:CardAction>
+          <ui:CardAction x:Name="BackUpDrive" Margin="6,0" Icon="{ui:SymbolIcon HardDrive20}" Click="BackUpDrive_Click"
+                         AutomationProperties.Name="Back up a drive from another PC">
+            <StackPanel>
+              <TextBlock Text="Back up a drive from another PC" FontSize="20" FontWeight="SemiBold" />
+              <TextBlock Text="The old PC does not start: plug its drive (or a disk image of it) into this PC and back it up."
+                         TextWrapping="Wrap" Opacity="0.8" Margin="0,4,0,0" />
+            </StackPanel>
+          </ui:CardAction>
+          <ui:CardAction x:Name="RestoreHere" Margin="12,0,0,0" Icon="{ui:SymbolIcon ArrowDownload24}" Click="RestoreHere_Click"
+                         AutomationProperties.Name="Restore onto this PC">
+            <StackPanel>
+              <TextBlock Text="Restore onto this PC" FontSize="20" FontWeight="SemiBold" />
+              <TextBlock Text="On the new PC: bring in a backup, or the old PC's drive straight, after a virus scan and your review."
+                         TextWrapping="Wrap" Opacity="0.8" Margin="0,4,0,0" />
+            </StackPanel>
+          </ui:CardAction>
+        </UniformGrid>
+
+        <ui:Card x:Name="UnfinishedCard" Margin="0,16,0,0" Visibility="Collapsed" AutomationProperties.Name="A restore was not finished">
+          <StackPanel>
+            <TextBlock Text="A restore was not finished" FontSize="20" FontWeight="SemiBold" />
+            <TextBlock x:Name="UnfinishedText" TextWrapping="Wrap" Opacity="0.8" Margin="0,4,0,0" />
+            <ui:Button x:Name="ContinueRestore" Margin="0,10,0,0" Appearance="Primary" Content="Continue or undo it" Click="ContinueRestore_Click" />
+          </StackPanel>
+        </ui:Card>
+
+        <ui:Card x:Name="FinishCard" Margin="0,16,0,0" Visibility="Collapsed" AutomationProperties.Name="Finish my move">
+          <StackPanel>
+            <TextBlock Text="Finish my move" FontSize="20" FontWeight="SemiBold" />
+            <TextBlock TextWrapping="Wrap" Opacity="0.8" Margin="0,4,0,0"
+                       Text="A restore on this PC left your files and settings for when you signed in. Plug in the backup drive, then finish your move. You choose what comes in, as before." />
+            <ui:Button x:Name="FinishMyMove" Margin="0,10,0,0" Appearance="Primary" Content="Finish my move" Click="FinishMyMove_Click" />
+          </StackPanel>
+        </ui:Card>
+
+        <TextBlock x:Name="EntriesStatus" TextWrapping="Wrap" Margin="0,12,0,0" AutomationProperties.LiveSetting="Polite" />
+      </StackPanel>
+
+      <local:BackupWizard x:Name="Backup" Visibility="Collapsed" />
+      <local:RestoreWizard x:Name="Restore" Visibility="Collapsed" />
+    </Grid>
+  </ScrollViewer>
+</Page>

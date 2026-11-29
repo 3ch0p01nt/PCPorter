@@ -1,0 +1,9 @@
+<UserControl x:Class="PCPorter.App.Views.RestoreWizard"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <StackPanel>
+    <TextBlock Text="Restore onto this PC" FontSize="28" FontWeight="SemiBold" />
+    <TextBlock Text="The restore wizard comes with task 6.3." Margin="0,8,0,8" />
+    <Button x:Name="BackToMove" Content="Back to Move to my new PC" Click="BackToMove_Click" HorizontalAlignment="Left" />
+  </StackPanel>
+</UserControl>

@@ -25,11 +25,18 @@
   Developer dry run: drive a debug build (dotnet <Dll>) instead of the EXE. Use with -NoElevate.
 .PARAMETER NoElevate
   Do not relaunch elevated. Items that need an elevated app are SKIPped.
+.PARAMETER Only
+  Move: only the Home tile and Move to my new PC with its backup and restore wizards (section M), in the debug build's
+  test mode (PCPORTER_MOVE_FIXTURE): a fake old PC drive exported by the Migration tests, a backup into a temp folder
+  and a restore into a redirected new PC (temp files and private hives). Nothing on this PC is backed up, restored or
+  changed; no subst, no scan of this PC. Needs -Dll (a release build has no test mode); runs without elevation.
 
 .EXAMPLE
   pwsh -File scripts\regress\gui-check.ps1
 .EXAMPLE
   pwsh -File scripts\regress\gui-check.ps1 -NoElevate -Dll src\PCPorter.App\bin\Debug\net10.0-windows10.0.19041.0\PCPorter.dll
+.EXAMPLE
+  pwsh -File scripts\regress\gui-check.ps1 -Only Move -NoElevate -Dll src\PCPorter.App\bin\Debug\net10.0-windows10.0.19041.0\PCPorter.dll
 #>
 #Requires -Version 7
 [CmdletBinding()]
@@ -37,6 +44,7 @@ param(
     [string] $Exe = 'C:\PCPorter-dist\PCPorter\PCPorter.exe',
     [string] $Dll,
     [switch] $NoElevate,
+    [ValidateSet('All', 'Move')] [string] $Only = 'All',
     [string] $RunDir,
     [switch] $Child   # internal: this is the elevated relaunch; phase 2 is left to the caller
 )
@@ -51,6 +59,11 @@ $SettingsBackup = "$SettingsFile.gui-check-backup"
 $Repo = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 $IsAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if ($Dll) { $Dll = (Resolve-Path $Dll).Path }
+# The Move section runs the debug build's test mode: no elevation, and never a release EXE (it has no test mode).
+if ($Only -eq 'Move') {
+    if (-not $Dll) { throw '-Only Move drives a debug build: pass -Dll <path to the Debug PCPorter.dll>.' }
+    $NoElevate = $true
+}
 
 # A run whose administrator prompt went unanswered is called off by writing cancelled.txt into its folder: should the
 # prompt be approved later, the elevated copy then exits at once instead of running unattended.
@@ -260,6 +273,7 @@ function Invoke-Phase2 {
         catch { Check $q.id $q.item $false "render failed: $($_.Exception.Message)" }
     }
     if (-not $queue) { Log 'no reports were queued for rendering' }
+    if ($Only -ne 'All') { return }
     Skip '4.R2' 'Gallery: filters/grouping change the grid, arrow keys, Enter opens detail with zoom' 'needs interaction in a live browser; only the DOM after load is checked (--dump-dom)'
     Skip '4.R3' 'Gallery: Export CSV' 'opens a download dialog'
     Skip '4.R4' 'Gallery: print preview shows the contact sheet' 'print preview needs a printer dialog'
@@ -475,7 +489,7 @@ function Get-Result {
 function Wait-Result([string] $titleLike = '*', [double] $seconds = 10) { Wait-Until { $r = Get-Result; if ($r -and $r.Title -like $titleLike) { $r } } $seconds }
 
 # Menu items (WPF-UI NavigationViewItem) have no Invoke pattern: UIA focus, then Space posted to PCPorter's own window.
-$PageMarker = @{ 'Home' = 'n:What would you like to do?'; 'Web history' = 'i:AdminHint'; 'Images viewed' = 'i:WebCaches'; 'Health and security' = 'i:Elapsed'; 'About' = 'i:VersionText' }
+$PageMarker = @{ 'Home' = 'n:What would you like to do?'; 'Move to my new PC' = 'i:BackUpDrive';'Web history' = 'i:AdminHint'; 'Images viewed' = 'i:WebCaches'; 'Health and security' = 'i:Elapsed'; 'About' = 'i:VersionText' }
 function On-Page([string] $page, [double] $wait = 3) {
     $m = $PageMarker[$page]
     if ($m.StartsWith('n:')) { [bool](ElName $m.Substring(2) $wait) } else { [bool](El $m.Substring(2) $wait) }
@@ -704,6 +718,64 @@ function Try-Refused([string] $folder) {
 # ---------------------------------------------------------------------------------------------------------------------
 # Phase 1
 # ---------------------------------------------------------------------------------------------------------------------
+# ---------------------------------------------------------------------------------------------------------------------
+# Section M (-Only Move): Move to my new PC in the debug build's test mode (tasks 6.1-6.3)
+# ---------------------------------------------------------------------------------------------------------------------
+# The two wizards share x:Names; the restore wizard's own ones carry an R in front (RStepTitle, RNextButton...).
+function Step-Of([string] $titleId) { $e = El $titleId 1; if ($e) { $e.Current.Name } else { '' } }
+function Wait-StepLike([string] $titleId, [string] $like, [double] $seconds = 60) { [bool](Wait-Until { (Step-Of $titleId) -like $like } $seconds) }
+function Wait-Enabled([string] $id, [double] $seconds = 60) { [bool](Wait-Until { Enabled $id } $seconds) }
+# Waits for the restore's results, answering each guided step (a browser's import page) with Done meanwhile.
+function Wait-Results([double] $seconds) {
+    [bool](Wait-Until {
+        if (Present 'GuidedDone' 0) { Invoke-Id 'GuidedDone' }
+        (Step-Of 'RStepTitle') -like 'Step 6 of 6*' -and (Enabled 'RNextButton')
+    } $seconds)
+}
+function Toggle-Box($el) { (Pat $el $PToggle).Toggle(); Start-Sleep -Milliseconds 400 }
+
+function Invoke-MoveSection {
+    $mf = Join-Path ([IO.Path]::GetTempPath()) ('pcporter-guicheck-move-' + (Get-Date -Format 'yyyyMMddHHmmss'))
+    New-Item -ItemType Directory -Force $mf | Out-Null
+    $usb = New-Item -ItemType Directory -Force (Join-Path $mf 'usb')
+    Log 'Section M: the Move page in test mode (fake old PC, temp backup, redirected new PC)'
+    try {
+        # The fake old PC drive, written by the Migration tests into the temp folder only.
+        $env:PCPORTER_MOVE_FIXTURE_OUT = $mf
+        try { dotnet test (Join-Path $Repo 'tests\PCPorter.Migration.Tests') --filter 'FullyQualifiedName~Export_move_fixture_for_the_gui_check' -nologo 2>&1 | Out-File (Join-Path $RunDir 'move-fixture.txt') }
+        finally { Remove-Item Env:PCPORTER_MOVE_FIXTURE_OUT -ErrorAction SilentlyContinue }
+        $exported = Test-Path -LiteralPath (Join-Path $mf 'oldpc\Windows\System32\config\SOFTWARE')
+        Check 'M.0' 'The fake old PC drive was exported into a temp folder' $exported 'see move-fixture.txt'
+        if (-not $exported) { return }
+
+        $env:PCPORTER_MOVE_FIXTURE = $mf
+        try { Start-App } finally { Remove-Item Env:PCPORTER_MOVE_FIXTURE -ErrorAction SilentlyContinue }
+        $title = $script:App.Win.Current.Name
+        Check 'M.1' "The title says test mode" ($title -like '*test mode') "title '$title'"
+
+        # 6.1 Home tile and the Move page ------------------------------------------------------------------------------
+        Go 'Home' | Out-Null
+        $texts = Texts
+        $tile = ElName 'Move to my new PC' 2 $CT::Button
+        Check 'M.2' 'Home: the Move tile is there and no longer says Coming soon' ($tile -and $texts -notcontains 'Coming soon') "tile=$([bool]$tile); 'Coming soon'=$($texts -contains 'Coming soon')"
+        Invoke-El $tile
+        $onMove = On-Page 'Move to my new PC' 5
+        $entries = @('BackUpThisPc', 'BackUpDrive', 'RestoreHere' | Where-Object { Present $_ 2 })
+        Check 'M.3' 'Move page: the three entries, the test-mode note; no Finish my move or unfinished restore yet' ($onMove -and $entries.Count -eq 3 -and (Present 'TestModeNote') -and -not (Present 'FinishCard') -and -not (Present 'UnfinishedCard')) "page open=$onMove; entries $($entries.Count) of 3; note=$(Present 'TestModeNote'); finish=$(Present 'FinishCard'); unfinished=$(Present 'UnfinishedCard')"
+        Invoke-Id 'BackUpThisPc'
+        $refused = Wait-Until { (Text-Of 'EntriesStatus') -like '*never backs up this PC*' } 5
+        Check 'M.4' 'Back up this PC is refused in test mode (it would read this PC)' ([bool]$refused -and (Present 'BackUpDrive')) "status '$(Text-Of 'EntriesStatus')'"
+
+        Skip 'B.1' 'The backup and restore wizards' 'tasks 6.2 and 6.3'
+    }
+    finally {
+        if ($script:App) { Stop-App | Out-Null }
+        Microsoft.PowerShell.Management\Remove-Item -LiteralPath $mf -Recurse -Force -ErrorAction SilentlyContinue
+        Check 'M.9' 'Clean-up: the test-mode folder in %TEMP% is deleted' (-not (Test-Path -LiteralPath $mf)) ''
+    }
+}
+function Get-ToggleOf($el) { $p = Pat $el $PToggle; if ($p) { "$($p.Current.ToggleState)" } else { '?' } }
+
 $script:Started = (Get-Date).ToString('s')
 $script:AppVersion = if ($Dll) { (Get-Item $Dll).VersionInfo.ProductVersion } else { (Get-Item $Exe).VersionInfo.ProductVersion }
 $script:AppElevated = $IsAdmin
@@ -723,9 +795,11 @@ try {
     $held = try { [System.Threading.Mutex]::TryOpenExisting('Local\PCPorter-7d1f6a2e', [ref]$m) } catch [System.UnauthorizedAccessException] { $true }
     if ($m) { $m.Dispose() }
     if ($held) { throw 'Another PCPorter (possibly a debug build) is running in this session. Close it first.' }
-    if (Test-Path -LiteralPath $Manual) { throw "$Manual already exists. Move or delete it first (it is deleted at the end of this run)." }
-    New-Item -ItemType Directory -Force $Manual | Out-Null
-    Set-Content -LiteralPath $ManualMarker -Value $Manual
+    if ($Only -eq 'All') {
+        if (Test-Path -LiteralPath $Manual) { throw "$Manual already exists. Move or delete it first (it is deleted at the end of this run)." }
+        New-Item -ItemType Directory -Force $Manual | Out-Null
+        Set-Content -LiteralPath $ManualMarker -Value $Manual
+    }
 
     if (Test-Path -LiteralPath $SettingsBackup) { throw "$SettingsBackup exists from an earlier run: put it back as settings.json (or delete it) first." }
     if (Test-Path -LiteralPath $SettingsFile) {
@@ -736,6 +810,8 @@ try {
     $state.settingsHandled = $true
     Log "settings.json backed up=$($state.settingsMoved) (existed=$($state.settingsExisted)); the pages start with their defaults"
 
+    if ($Only -eq 'Move') { Invoke-MoveSection }
+    else {
     if (-not (Test-Path -LiteralPath (Join-Path $Fixture 'Windows\System32\config\SOFTWARE'))) {
         Log 'the fake old-PC drive is missing: exporting it (as scripts/regress.ps1 does)'
         New-Item -ItemType Directory -Force $Fixture | Out-Null
@@ -761,20 +837,15 @@ try {
 
     # 1. Home -------------------------------------------------------------------------------------------------------
     Go 'Home' | Out-Null
-    $tileNames = 'Move to my new PC (coming soon)', "Explore my PC's history", 'Check health and security'
+    $tileNames = 'Move to my new PC', "Explore my PC's history", 'Check health and security'
     $tiles = @($tileNames | Where-Object { ElName $_ 2 $CT::Button })
     $texts = Texts
-    Check '1.2' 'Home shows three tiles; the Move tile says Coming soon' ($tiles.Count -eq 3 -and $texts -contains 'Coming soon') "tiles found $($tiles.Count) of 3 [$($tiles -join '; ')]; 'Coming soon' text=$($texts -contains 'Coming soon')"
+    Check '1.2' 'Home shows three tiles; the Move tile no longer says Coming soon' ($tiles.Count -eq 3 -and $texts -notcontains 'Coming soon') "tiles found $($tiles.Count) of 3 [$($tiles -join '; ')]; 'Coming soon' text=$($texts -contains 'Coming soon')"
 
-    Invoke-El (ElName 'Move to my new PC (coming soon)' 2 $CT::Button)
-    $d = Find-Dialog 'Move to my new PC' 10
-    if ($d) {
-        $dt = Dialog-Text $d
-        Click-DialogButton $d '2' 'OK'
-        $gone = -not (Find-Dialog 'Move to my new PC' 2)
-        Check '1.3' "Move to my new PC: a box says it is still being built and points to the health check" ($dt -match 'still being built' -and $dt -match 'Check health and security' -and $gone) "box text mentions 'still being built'=$($dt -match 'still being built'), 'Check health and security'=$($dt -match 'Check health and security'); closed with OK=$gone"
-    }
-    else { Check '1.3' 'Move to my new PC: a box says it is still being built' $false 'no box appeared' }
+    Invoke-El (ElName 'Move to my new PC' 2 $CT::Button)
+    $onMove = On-Page 'Move to my new PC' 5
+    Check '1.3' 'Move to my new PC: the tile opens the Move page with its three entries (the wizards: section M, -Only Move)' ($onMove -and (Present 'BackUpThisPc') -and (Present 'RestoreHere')) "Move page open=$onMove"
+    Go 'Home' | Out-Null
 
     # Second start: the first window comes forward, the second exits.
     $wp = Pat $script:App.Win $PWindow
@@ -1143,6 +1214,7 @@ try {
         Check '5c.7' 'vssadmin list shadows: no shadow copy left by PCPorter' ($newShadows.Count -eq 0) "shadow copies before $($state.shadowsBefore.Count), after $(@($after).Count), new $($newShadows.Count)"
     }
     else { Skip '5c.7' 'No shadow copy left' 'vssadmin needs an elevated script' }
+    }   # the sessions of -Only All
 }
 catch {
     Add-Result 'run' 'The script ran to the end' 'FAIL' "stopped with: $($_.Exception.Message) (line $($_.InvocationInfo.ScriptLineNumber))"

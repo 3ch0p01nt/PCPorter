@@ -68,6 +68,21 @@ public static partial class CaseLinks
     /// <summary>Opens a case folder in File Explorer (not elevated). Refuses anything that is not a case folder.</summary>
     public static bool OpenCaseFolder(string? path) => IsCaseFolder(path) && Start(path!);
 
+    /// <summary>
+    /// A page PCPorter copied for the signed-in user (a restore run's Migration.html, its checklists): an .html or .txt
+    /// file inside <paramref name="root"/> (no "..", plain local path) that exists.
+    /// </summary>
+    public static bool IsPageIn(string? path, string root, Func<string, bool>? fileExists = null)
+    {
+        if (string.IsNullOrEmpty(path) || !IsPlainLocalPath(path) || string.IsNullOrEmpty(root)) return false;
+        if (Path.GetExtension(path).ToLowerInvariant() is not (".html" or ".txt")) return false;
+        var inside = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root)) + Path.DirectorySeparatorChar;
+        return path.StartsWith(inside, StringComparison.OrdinalIgnoreCase) && (fileExists ?? File.Exists)(path);
+    }
+
+    /// <summary>Opens such a page in the person's browser (not elevated). Refuses anything else.</summary>
+    public static bool OpenPageIn(string? path, string root) => IsPageIn(path, root) && Start(path!);
+
     /// <summary>PCPorter's own log folder (a fixed, known path) in File Explorer.</summary>
     public static bool OpenFolder(string folder) => Start(folder);
 

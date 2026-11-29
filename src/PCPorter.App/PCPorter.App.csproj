@@ -6,6 +6,8 @@
     <ProjectReference Include="..\PCPorter.Forensics\PCPorter.Forensics.csproj" />
     <ProjectReference Include="..\PCPorter.Reports\PCPorter.Reports.csproj" />
     <ProjectReference Include="..\PCPorter.Collectors\PCPorter.Collectors.csproj" />
+    <!-- The move (backup and restore) engine; its tools are composed in Move\MoveTools.cs. -->
+    <ProjectReference Include="..\PCPorter.Migration\PCPorter.Migration.csproj" />
   </ItemGroup>
 
   <ItemGroup>

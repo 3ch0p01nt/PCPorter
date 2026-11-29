@@ -21,12 +21,15 @@ public partial class MainWindow : FluentWindow
     public MainWindow()
     {
         InitializeComponent();
-        Title = AppTitle.Title = TitleFor(AppInfo.IsElevated);
+        Title = AppTitle.Title = TitleFor(AppInfo.IsElevated) + (Move.MoveFixture.Requested ? "  -  test mode" : "");
         if (InteractiveUser.Current.Note is { } note) { AccountNote.Text = note; AccountNote.Visibility = Visibility.Visible; }
         SystemThemeWatcher.Watch(this);   // follow Windows light/dark mode and accent color
         WindowFit.Apply(this);            // shrink to small or scaled screens; centred in the area above the taskbar
-        Loaded += (_, _) => Nav.Navigate(typeof(Views.HomePage));
+        Loaded += (_, _) => Nav.Navigate(FirstPage);
     }
+
+    /// <summary>The page shown first: Home, or Move to my new PC when the sign-in task started PCPorter to finish a restore.</summary>
+    public static Type FirstPage { get; set; } = typeof(Views.HomePage);
 
     /// <summary>The title says "administrator" only when PCPorter really runs as administrator.</summary>
     public static string TitleFor(bool elevated) => elevated ? "PCPorter  -  running as administrator" : "PCPorter";

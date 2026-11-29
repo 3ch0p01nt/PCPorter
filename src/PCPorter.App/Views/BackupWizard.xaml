@@ -1,0 +1,9 @@
+<UserControl x:Class="PCPorter.App.Views.BackupWizard"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <StackPanel>
+    <TextBlock Text="Back up" FontSize="28" FontWeight="SemiBold" />
+    <TextBlock Text="The backup wizard comes with task 6.2." Margin="0,8,0,8" />
+    <Button x:Name="BackToMove" Content="Back to Move to my new PC" Click="BackToMove_Click" HorizontalAlignment="Left" />
+  </StackPanel>
+</UserControl>

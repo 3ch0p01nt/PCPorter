@@ -29,6 +29,11 @@
             <ui:SymbolIcon Symbol="Home24" />
           </ui:NavigationViewItem.Icon>
         </ui:NavigationViewItem>
+        <ui:NavigationViewItem NavigationCacheMode="Required" Content="Move to my new PC" TargetPageType="{x:Type views:MovePage}">
+          <ui:NavigationViewItem.Icon>
+            <ui:SymbolIcon Symbol="ArrowSwap24" />
+          </ui:NavigationViewItem.Icon>
+        </ui:NavigationViewItem>
         <ui:NavigationViewItem NavigationCacheMode="Required" Content="Web history" TargetPageType="{x:Type views:HistoryPage}">
           <ui:NavigationViewItem.Icon>
             <ui:SymbolIcon Symbol="History24" />
