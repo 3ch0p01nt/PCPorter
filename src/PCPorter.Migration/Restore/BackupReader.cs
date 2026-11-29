@@ -26,6 +26,10 @@ public interface IBackupReader : IDisposable
     /// <summary>The rows; <see cref="EntryStatus.Copied"/> ones can be restored (on an old drive: what the excludes and quarantine let through).</summary>
     IReadOnlyList<BackupEntry> Entries(string? itemId = null, EntryStatus? status = null);
     IReadOnlyList<QuarantineRow> Quarantine();
+    /// <summary>Where the pre-scan sees a row's file (under <see cref="ScanRoot"/>), to match Defender's findings to rows.</summary>
+    string ScanPathOf(BackupEntry entry);
+    /// <summary>A quarantined file that can be read for the opt-in re-check, or null when the backup does not hold it (a backup folder never does).</summary>
+    string? QuarantinedFile(QuarantineRow row);
     /// <summary>The content of a restorable file row.</summary>
     /// <exception cref="UnauthorizedAccessException">The row leads outside the backup or through a link, or its content is a program.</exception>
     /// <exception cref="InvalidOperationException">The row is not a restorable file.</exception>
@@ -62,6 +66,9 @@ public sealed class FolderBackupReader : IBackupReader
     public string? Payload(string itemId, string key) => _store.Payload(itemId, key);
     public IReadOnlyList<BackupEntry> Entries(string? itemId = null, EntryStatus? status = null) => _store.Entries(itemId, status);
     public IReadOnlyList<QuarantineRow> Quarantine() => _store.Quarantine();
+    public string ScanPathOf(BackupEntry entry) => Path.Combine(_folder, entry.ItemId, entry.StoredRelPath);
+    /// <summary>Quarantined files are listed, not copied: the backup folder holds none.</summary>
+    public string? QuarantinedFile(QuarantineRow row) => null;
 
     public Stream OpenEntry(BackupEntry entry)
     {
@@ -182,6 +189,13 @@ public sealed class OldDriveReader : IBackupReader
     public string? Payload(string itemId, string key) => _store.Payload(itemId, key);
     public IReadOnlyList<BackupEntry> Entries(string? itemId = null, EntryStatus? status = null) => _store.Entries(itemId, status);
     public IReadOnlyList<QuarantineRow> Quarantine() => _store.Quarantine();
+    public string ScanPathOf(BackupEntry entry) => entry.SourcePath;
+
+    /// <summary>The quarantined file on the old drive, when it is still there and inside it (no link on the way).</summary>
+    public string? QuarantinedFile(QuarantineRow row)
+    {
+        using (_source.Confine()) return SourceFiles.IsInside(row.SourcePath) && File.Exists(Core.IO.LongPath.ForWin32(row.SourcePath)) ? row.SourcePath : null;
+    }
 
     /// <summary>Read from the old drive (confined to it); the quarantine's content check is made again on the bytes read.</summary>
     public Stream OpenEntry(BackupEntry entry)

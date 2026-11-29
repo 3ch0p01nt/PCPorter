@@ -120,6 +120,24 @@ public sealed class BackupReaderTests : IDisposable
     }
 
     [Fact]
+    public void Each_reader_says_where_the_pre_scan_sees_a_file_and_which_quarantined_files_it_holds()
+    {
+        BackUp();
+        using (var folder = new FolderBackupReader(Backup))
+        {
+            var row = folder.Entries(MigrationIds.Files, EntryStatus.Copied).Single(e => e.RelPath == @"users\bob\Documents\aux.txt");
+            Assert.Equal(Path.Combine(Backup, MigrationIds.Files, @"users\bob\Documents\_aux.txt"), folder.ScanPathOf(row));   // the stored name
+            Assert.All(folder.Quarantine(), q => Assert.Null(folder.QuarantinedFile(q)));                                 // listed, not copied
+        }
+        using var direct = Direct();
+        var guide = direct.Entries(MigrationIds.Files, EntryStatus.Copied).Single(e => e.RelPath == @"users\bob\Downloads\guide.pdf");
+        Assert.Equal(guide.SourcePath, direct.ScanPathOf(guide));
+        var setup = direct.Quarantine().Single(q => q.SourcePath.EndsWith("setup.exe", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(setup.SourcePath, direct.QuarantinedFile(setup));
+        Assert.Null(direct.QuarantinedFile(setup with { SourcePath = Path.Combine(_dir.FullName, "elsewhere.exe") }));   // outside the drive
+    }
+
+    [Fact]
     public void A_direct_restore_re_checks_the_content_of_a_file_when_it_is_read()
     {
         using var direct = Direct();
