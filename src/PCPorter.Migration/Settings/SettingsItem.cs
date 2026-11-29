@@ -4,6 +4,7 @@ using PCPorter.Collectors;
 using PCPorter.Collectors.Sources;
 using PCPorter.Migration.Backup;
 using PCPorter.Migration.Items;
+using PCPorter.Migration.Restore;
 
 namespace PCPorter.Migration.Settings;
 
@@ -65,12 +66,15 @@ public interface ISettingsGroup
 /// The Windows settings item (plan 7.4, 7.5): every group's settings of each backed-up user, read-only from the old
 /// PC's registry and files (live: the running PC's hives; old drive: its hive files), into one payload per group.
 /// </summary>
-public sealed class SettingsItem(IReadOnlyList<ISettingsGroup>? groups = null, SettingsTools? tools = null) : IBackupItem, IRestorePreview
+/// <param name="restoreTools">What the restore of some groups needs on this PC (scheduled tasks, the power plan); fakes in tests.</param>
+public sealed class SettingsItem(IReadOnlyList<ISettingsGroup>? groups = null, SettingsTools? tools = null, SettingsRestoreTools? restoreTools = null)
+    : IBackupItem, IRestoreItem
 {
     public const string ItemId = "settings";
 
     readonly IReadOnlyList<ISettingsGroup> _groups = groups ?? WindowsSettings.Groups;
     readonly SettingsTools _tools = tools ?? new SettingsTools();
+    readonly SettingsRestoreTools _restoreTools = restoreTools ?? new SettingsRestoreTools();
 
     public string Id => ItemId;
     public ItemCategory Category => ItemCategory.Settings;
@@ -97,7 +101,7 @@ public sealed class SettingsItem(IReadOnlyList<ISettingsGroup>? groups = null, S
                 {
                     var name = u.TryGetProperty("user", out var n) ? n.GetString() : null;
                     var sid = u.TryGetProperty("sid", out var s) ? s.GetString() : null;
-                    var (now, why) = Restore.RestorePreviews.SettingsFor(context, sid, name);
+                    var (now, why) = Migration.Restore.RestorePreviews.SettingsFor(context, sid, name);
                     list.Add(new RestoreAction(Id, $"{group.Id}:{name}", $"{group.Label} ({name})", ItemJson.Write(new { group = group.Id, user = name }), now)
                     {
                         Group = group.Id, GroupLabel = group.Label, Locked = !now, Reason = why,
@@ -117,6 +121,56 @@ public sealed class SettingsItem(IReadOnlyList<ISettingsGroup>? groups = null, S
         }
         return list;
     }
+
+    // ---- restore (tasks 4.4a-h, 4.5) ----
+
+    public RestorePhase Phase => RestorePhase.Settings;
+
+    /// <summary>
+    /// One group's part for one user (always the old user paired with the signed-in account: the review locks the rest
+    /// for Finish my move) or for the PC, through the group's restore (<see cref="SettingsRestores"/>). Registry values go
+    /// to HKEY_USERS\&lt;signed-in SID&gt; (right whichever account runs PCPorter); what acts as the caller is done only
+    /// when that is the signed-in user, else it waits for their next sign-in or Finish my move.
+    /// </summary>
+    public ActionResult Restore(RestoreContext context, RestoreAction action, CancellationToken ct)
+    {
+        var step = ItemJson.Read<StepJson>(action.Json);
+        if (!SettingsRestores.All.TryGetValue(step.Group, out var restore))
+            return ActionResult.Failed("PCPorter does not restore this group yet; it is on the checklist.");
+        if (context.Backup.Payload(Id, step.Group) is not { } json) return ActionResult.Failed("The backup does not hold these settings any more.");
+        string? sid = null;
+        NewPcAccount? account = null;
+        if (step.User is { } user)
+        {
+            sid = SidOf(json, user);
+            var (now, why) = Migration.Restore.RestorePreviews.SettingsFor(context, sid, user);
+            if (!now) return ActionResult.Failed(why ?? "This old user is not paired with the account signed in now.");
+            account = Migration.Restore.RestorePreviews.PairOf(context, sid, user)?.Account;
+        }
+        var settings = new SettingsRestoreContext(context, json, step.User, sid, account, _restoreTools);
+        var undo = restore.Restore(settings, ct);
+        return new ActionResult(true, null, undo is null ? null : undo with { ItemId = Id, Key = step.Group + ":" + undo.Key }) { Notes = settings.Notes };
+    }
+
+    /// <summary>What only a group can take back (a scheduled task, a power plan); its registry and file changes are undone by the journal.</summary>
+    public void Undo(RestoreContext context, UndoRecord undo, CancellationToken ct)
+    {
+        var group = undo.Key.Split(':', 2)[0];
+        if (!SettingsRestores.All.TryGetValue(group, out var restore)) throw new InvalidOperationException($"No restore for the settings group \"{group}\".");
+        restore.Undo(context, _restoreTools, undo with { Key = undo.Key[(group.Length + 1)..] }, ct);
+    }
+
+    static string? SidOf(string json, string user)
+    {
+        using var doc = System.Text.Json.JsonDocument.Parse(json);
+        if (!doc.RootElement.TryGetProperty("users", out var users) || users.ValueKind != System.Text.Json.JsonValueKind.Array) return null;
+        foreach (var u in users.EnumerateArray())
+            if (u.TryGetProperty("user", out var n) && n.GetString() == user)
+                return u.TryGetProperty("sid", out var s) ? s.GetString() : null;
+        return null;
+    }
+
+    sealed record StepJson(string Group, string? User, bool? Machine);
 
     public ItemResult Backup(BackupContext context, BackupStore store, IReadOnlyList<PlanEntry> selected, CancellationToken ct)
     {

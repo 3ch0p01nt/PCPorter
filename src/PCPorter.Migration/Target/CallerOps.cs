@@ -19,6 +19,17 @@ public static class CallerOps
         _ = WingetInstaller.InstallArgs(id, source, machine: false);
         return new CallerOperation(WingetForUser, [id, source]);
     }
+
+    /// <summary>SystemParametersInfo(SPI_SETDESKWALLPAPER, SPIF_UPDATEINIFILE | SPIF_SENDCHANGE): the wallpaper shows now.</summary>
+    public const string Wallpaper = "set-wallpaper";
+    /// <summary>The lock screen picture (Windows.System.UserProfile.LockScreen), for the caller only.</summary>
+    public const string LockScreen = "set-lock-screen";
+
+    /// <exception cref="TargetRefusedException">Not a full local path.</exception>
+    public static CallerOperation SetWallpaper(string path) => new(Wallpaper, [TargetRules.CheckFile(path)]);
+
+    /// <inheritdoc cref="SetWallpaper"/>
+    public static CallerOperation SetLockScreen(string path) => new(LockScreen, [TargetRules.CheckFile(path)]);
 }
 
 /// <summary>A caller operation Windows refused; its message is for the owner.</summary>
@@ -51,8 +62,28 @@ public sealed class CallerOperationRunner
                 var r = (_winget ?? throw new CallerOperationFailedException("winget is not available on this PC.")).InstallForUser(id, source);
                 if (!r.Ok) throw new CallerOperationFailedException(r.Message);
                 break;
+            case CallerOps.Wallpaper when op.Args is [var path]:
+                if (!SystemParametersInfo(0x0014 /* SPI_SETDESKWALLPAPER */, 0, TargetRules.CheckFile(path), 0x01 | 0x02 /* SPIF_UPDATEINIFILE | SPIF_SENDCHANGE */))
+                    throw new CallerOperationFailedException($"Windows did not take the wallpaper (error {System.Runtime.InteropServices.Marshal.GetLastPInvokeError()}).");
+                break;
+            case CallerOps.LockScreen when op.Args is [var path]:
+                try
+                {
+                    var file = Windows.Storage.StorageFile.GetFileFromPathAsync(TargetRules.CheckFile(path)).AsTask().GetAwaiter().GetResult();
+                    Windows.System.UserProfile.LockScreen.SetImageFileAsync(file).AsTask().GetAwaiter().GetResult();
+                }
+                catch (Exception e) when (e is System.Runtime.InteropServices.COMException or UnauthorizedAccessException or IOException)
+                {
+                    throw new CallerOperationFailedException($"Windows did not take the lock screen picture: {e.Message}");
+                }
+                break;
             default:
                 throw new CallerOperationFailedException($"\"{op.Name}\" is not an operation PCPorter carries out.");
         }
     }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true, EntryPoint = "SystemParametersInfoW")]
+    [System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    static extern bool SystemParametersInfo(uint action, uint param, string value, uint winIni);
 }
