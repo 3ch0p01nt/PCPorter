@@ -34,7 +34,8 @@ public sealed record SettingsPayload(string Group, IReadOnlyList<SettingsUser> U
 
 /// <summary>Helpers a group may use that act on this PC (never in tests: fakes there).</summary>
 /// <param name="Signatures">Signature checks of startup programs (offline: the old PC's catalogs).</param>
-public sealed record SettingsTools(ISignatureChecker? Signatures = null);
+/// <param name="StartLayout">Live old PC only: exports the Start pins of the account PCPorter runs as (<see cref="PowerShellStartLayoutExporter"/>).</param>
+public sealed record SettingsTools(ISignatureChecker? Signatures = null, IStartLayoutExporter? StartLayout = null);
 
 /// <summary>What a settings group reads and where it writes its files.</summary>
 /// <param name="Users">The users whose settings are kept (those whose profile is backed up).</param>

@@ -1,0 +1,30 @@
+{
+  "users": [
+    {
+      "user": "bob",
+      "sid": "S-1-5-21-1111-2222-3333-1001",
+      "files": [
+        {
+          "role": "Start pins (start2.bin, kept only)",
+          "originalPath": "C:\\Users\\bob\\AppData\\Local\\Packages\\Microsoft.Windows.StartMenuExperienceHost_cw5n1h2txyewy\\LocalState\\start2.bin",
+          "storedAt": "settings\\pins\\bob\\start2.bin",
+          "size": 6,
+          "sha256": "327f228167f82754d598b08c5f41f0adf1241279f008b3bbf1665dc163e19ce0"
+        }
+      ],
+      "taskbar": [
+        {
+          "name": "Family Photos",
+          "target": "C:\\Program Files\\Family Photos\\photos.exe"
+        },
+        {
+          "name": "File Explorer",
+          "target": "C:\\Windows\\explorer.exe"
+        }
+      ]
+    }
+  ],
+  "notes": [
+    "Start pins of bob are listed for the checklist only: they can be carried over automatically only from the running old PC, signed in as bob."
+  ]
+}

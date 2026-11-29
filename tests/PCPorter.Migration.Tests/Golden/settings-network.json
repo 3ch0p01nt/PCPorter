@@ -1,0 +1,64 @@
+{
+  "drives": [
+    {
+      "user": "bob",
+      "letter": "Z",
+      "remotePath": "\\\\nas\\photos",
+      "userName": "nas\\bob"
+    }
+  ],
+  "printers": [
+    {
+      "name": "\\\\printsrv\\Floor2",
+      "user": "bob",
+      "network": true
+    },
+    {
+      "name": "Office Laser",
+      "network": false,
+      "port": "IP_192.168.1.50",
+      "driver": "HP Universal Printing PCL 6"
+    }
+  ],
+  "vpn": [
+    {
+      "name": "Work VPN",
+      "scope": "bob",
+      "server": "vpn.contoso.example",
+      "strategy": "IKEv2"
+    },
+    {
+      "name": "Home",
+      "scope": "bob",
+      "server": "home.example"
+    }
+  ],
+  "hosts": [
+    {
+      "address": "10.0.0.5",
+      "names": [
+        "nas.home"
+      ],
+      "flagged": false
+    },
+    {
+      "address": "0.0.0.0",
+      "names": [
+        "ads.example"
+      ],
+      "flagged": false
+    },
+    {
+      "address": "203.0.113.9",
+      "names": [
+        "www.paypal.com",
+        "paypal.com"
+      ],
+      "flagged": true,
+      "reason": "Points www.paypal.com elsewhere: not carried over."
+    }
+  ],
+  "notes": [
+    "The hosts file points 1 well-known site(s) elsewhere; those lines are not carried over (malware does this)."
+  ]
+}

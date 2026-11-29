@@ -9,6 +9,8 @@ public sealed partial class OldPcDrive
 {
     public const string Wallpaper = @"C:\Users\bob\Pictures\Wallpapers\lake.jpg";
     public const string ThemeFile = @"C:\Users\bob\AppData\Local\Microsoft\Windows\Themes\Lake.theme";
+    public const string UserPhonebook = @"C:\Users\bob\AppData\Roaming\Microsoft\Network\Connections\Pbk\rasphone.pbk";
+    public const string TaskbarPins = @"C:\Users\bob\AppData\Roaming\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar";
     public const string CustomSound = @"C:\Users\bob\Music\Sounds\chime.wav";
     public const string QuietPlan = "6e0d5e5b-0000-4000-8000-00000000beef";
     public const string UserFonts = @"C:\Users\bob\AppData\Local\Microsoft\Windows\Fonts";
@@ -64,10 +66,15 @@ public sealed partial class OldPcDrive
         .Key(@"AppEvents\Schemes\Apps\.Default\.Default\.Current", k => k.Exp("", @"%SystemRoot%\media\Windows Background.wav"))
         .Key(@"AppEvents\Schemes\Apps\.Default\.Default\.Default", k => k.Exp("", @"%SystemRoot%\media\Windows Background.wav"))
         .Key(@"AppEvents\Schemes\Apps\.Default\SystemAsterisk\.Current", k => k.Str("", CustomSound))
-        .Key(@"AppEvents\Schemes\Apps\Explorer\Navigating\.Current", k => k.Str("", ""));
+        .Key(@"AppEvents\Schemes\Apps\Explorer\Navigating\.Current", k => k.Str("", ""))
+        // network drive and printer (4.5)
+        .Key(@"Network\z", k => k.Str("RemotePath", @"\\nas\photos").Str("UserName", @"nas\bob").Num("ConnectionType", 1))
+        .Key(@"Printers\Connections\,,printsrv,Floor2", k => k.Str("Server", @"\\printsrv"));
 
     /// <summary>The old PC's SYSTEM hive settings: two display configurations, the newer at 2560x1440.</summary>
     static RegSpec SystemSettings(RegSpec hive) => hive
+        .Key(@"ControlSet001\Control\Print\Printers\Office Laser", k => k.Str("Port", "IP_192.168.1.50").Str("Printer Driver", "HP Universal Printing PCL 6"))
+        .Key(@"ControlSet001\Control\Print\Printers\Microsoft Print to PDF", k => k.Str("Port", "PORTPROMPT:").Str("Printer Driver", "Microsoft Print To PDF"))
         .Key(@"ControlSet001\Control\Power\User\PowerSchemes", k => k.Str("ActivePowerScheme", QuietPlan))
         .Key(@"ControlSet001\Control\Power\User\PowerSchemes\381b4222-f694-41f0-9685-ff5bb260df2e\238c9fa8-0aad-41ed-83f4-97be242c8f20\29f6c1db-86da-48c5-9fdb-f2b67b1f44da",
             k => k.Num("ACSettingIndex", 1800))
@@ -94,5 +101,11 @@ public sealed partial class OldPcDrive
         File.WriteAllBytes(Long(UserFonts + @"\bad.ttf"), [0x4D, 0x5A, 0x90, 0x00, 0x03, 0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0x00]);
         Raw(UserFonts + @"\readme.txt", "licence");
         File.WriteAllBytes(Long(CustomSound), [.. "RIFF"u8, 0x24, 0x00, 0x00, 0x00, .. "WAVE"u8, .. "fmt "u8]);
+        Raw(UserPhonebook, "[Work VPN]\r\nMEDIA=rastapi\r\nPhoneNumber=vpn.contoso.example\r\nVpnStrategy=7\r\n\r\n[Home]\r\nPhoneNumber=home.example\r\n");
+        Raw(@"C:\Windows\System32\drivers\etc\hosts", "# hosts\r\n127.0.0.1 localhost\r\n::1 localhost\r\n10.0.0.5 nas.home  # the NAS\r\n" +
+            "0.0.0.0 ads.example\r\n203.0.113.9 www.paypal.com paypal.com\r\n");
+        File.WriteAllBytes(Long(@"C:\Users\bob\AppData\Local\Packages\Microsoft.Windows.StartMenuExperienceHost_cw5n1h2txyewy\LocalState\start2.bin"), [0xE2, 0x7A, 0xE1, 0x4B, 0x01, 0x02]);
+        TestLnk.Write(At(TaskbarPins + @"\File Explorer.lnk"), @"C:\Windows\explorer.exe");
+        TestLnk.Write(At(TaskbarPins + @"\Family Photos.lnk"), @"C:\Program Files\Family Photos\photos.exe");
     }
 }

@@ -222,8 +222,10 @@ public static class WindowsSettings
     public static readonly EnvironmentGroup EnvironmentVariables = new();
     public static readonly FontsGroup UserFonts = new();
     public static readonly StartupGroup Startup = new();
+    public static readonly NetworkGroup Network = new();
+    public static readonly PinsGroup Pins = new();
 
-    public static IReadOnlyList<ISettingsGroup> Groups { get; } = [Appearance, Explorer, Input, Region, Accessibility, EnvironmentVariables, UserFonts, Power, Sound, Startup];
+    public static IReadOnlyList<ISettingsGroup> Groups { get; } = [Appearance, Explorer, Input, Region, Accessibility, EnvironmentVariables, UserFonts, Power, Sound, Startup, Network, Pins];
 
     /// <summary>The jump list file that holds the Quick Access pins (an OLE compound file).</summary>
     public const string QuickAccessJumpList = @"AppData\Roaming\Microsoft\Windows\Recent\AutomaticDestinations\f01b4d95cf55d32a.automaticDestinations-ms";
