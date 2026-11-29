@@ -43,6 +43,8 @@ public sealed record BackupRunResult(int Planned, int Copied, int Skipped, int F
     /// <summary>Rows copied before an unplug whose copy did not match when checked again (copied again).</summary>
     public int Reverified { get; init; }
     public int ReverifyMismatches { get; init; }
+    /// <summary>Quarantined programs the owner opted in that this run copied to <see cref="BackupLayout.OptedInFolder"/>.</summary>
+    public int OptedIn { get; init; }
     /// <summary>The read-back check at the end; null when the run did not get that far (paused, cancelled).</summary>
     public VerifyResult? Verify { get; init; }
 }
@@ -141,16 +143,18 @@ public sealed class BackupRun(BackupRunOptions options)
                 pause = null;
             }
             VerifyResult? verify = null;
+            int optedIn = 0;
             if (pause is null && !cancelled)
             {
                 Report(BackupPhase.Finishing, force: true);
+                optedIn = CopyOptedIn(store!, ct);
                 FinishFolders(store!);
                 Report(BackupPhase.Verifying, force: true);
                 try { verify = BackupVerifier.Verify(store!, options.BackupFolder, options.Verify, ct); }
                 catch (OperationCanceledException) { cancelled = true; }
             }
             return new BackupRunResult(planned, copied, skipped, failed, bytes, partials, gone, pause, cancelled)
-                { Reverified = reverified, ReverifyMismatches = mismatches, Verify = verify };
+                { Reverified = reverified, ReverifyMismatches = mismatches, Verify = verify, OptedIn = optedIn };
         }
         finally { Close(ref store); }
     }
@@ -214,6 +218,33 @@ public sealed class BackupRun(BackupRunOptions options)
         var signature = options.Signatures.Check(e.SourcePath);
         store.AddQuarantine(new QuarantineRow(e.SourcePath, e.Size, sha, Quarantine.QuarantineRules.Code(reason),
             signature.Status.ToString().ToLowerInvariant(), signature.Signer, false));
+    }
+
+    /// <summary>
+    /// Copies the quarantined programs the owner opted back in (plan 7.1, hard rule 5) to opted-in\: only a row that is
+    /// opted in, was validly signed when listed and still is now, and whose copy has the SHA-256 the owner opted in to
+    /// (an opt-in ends when the program changes: <see cref="BackupStore.AddQuarantine"/>). One already held is not copied
+    /// again. A failed copy is left out; the restore then says the backup does not hold it.
+    /// </summary>
+    int CopyOptedIn(BackupStore store, CancellationToken ct)
+    {
+        var rows = store.Quarantine().Where(q => q.OptedIn && q.SignatureStatus == "valid").ToList();
+        if (rows.Count == 0) return 0;
+        var entries = store.Entries().Where(e => e.Kind == EntryKind.File).ToLookup(e => e.SourcePath, StringComparer.OrdinalIgnoreCase);
+        var copier = new Copier(options.Source, options.Writer, wait: options.RetryWait);
+        int copied = 0;
+        foreach (var q in rows)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (BackupLayout.OptedInPath(options.BackupFolder, q) is not { } path || File.Exists(Core.IO.LongPath.Prefix(path))) continue;
+            if (entries[q.SourcePath].FirstOrDefault() is not { } entry) continue;
+            if (options.Signatures.Check(q.SourcePath).Status != Collectors.SignatureStatus.Valid) continue;
+            if (copier.Copy(entry, path, ct).Outcome != CopyOutcome.Copied) continue;
+            using (var s = File.OpenRead(Core.IO.LongPath.Prefix(path)))
+                if (Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(s)) == q.Sha256) { copied++; continue; }
+            options.Writer.Delete(path);
+        }
+        return copied;
     }
 
     /// <summary>

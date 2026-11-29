@@ -170,7 +170,8 @@ public sealed class BackupStore : IDisposable
         Write("""
             INSERT INTO quarantine(source_path, size, sha256, reason, signature_status, signer, opted_in) VALUES ($p, $sz, $h, $r, $ss, $sg, $o)
             ON CONFLICT(source_path) DO UPDATE SET size = excluded.size, sha256 = excluded.sha256, reason = excluded.reason,
-              signature_status = excluded.signature_status, signer = excluded.signer
+              signature_status = excluded.signature_status, signer = excluded.signer,
+              opted_in = CASE WHEN quarantine.sha256 = excluded.sha256 THEN quarantine.opted_in ELSE 0 END
             """,
             ("$p", q.SourcePath), ("$sz", q.Size), ("$h", q.Sha256), ("$r", q.Reason), ("$ss", q.SignatureStatus), ("$sg", q.Signer), ("$o", q.OptedIn));
 

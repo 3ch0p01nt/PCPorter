@@ -90,3 +90,9 @@
 - Headless Edge can write its output and never exit: every external GUI process in a test needs a timeout and a kill.
 - Never name a PowerShell parameter `$Profile` (automatic variable); never edit CRLF scripts with Git Bash `sed -i`
   without checking the line endings afterwards.
+
+## Mutation tests: restoring a file can leave the mutated DLL in place (2026-11-28)
+- A mutation was undone with `Copy-Item backup.bak file -Force`, which keeps the backup's older write time. MSBuild saw
+  the mutated DLL as newer than every source and did not rebuild, so the full regression ran the mutation and failed.
+- Rule: after restoring a mutated file, set its write time to now (or build with `--no-incremental`) and rerun the
+  test that caught the mutation before running the full regression.

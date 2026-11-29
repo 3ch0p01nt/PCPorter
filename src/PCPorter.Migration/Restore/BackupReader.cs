@@ -70,8 +70,20 @@ public sealed class FolderBackupReader : IBackupReader
     public IReadOnlyList<BackupEntry> Entries(string? itemId = null, EntryStatus? status = null) => _store.Entries(itemId, status);
     public IReadOnlyList<QuarantineRow> Quarantine() => _store.Quarantine();
     public string ScanPathOf(BackupEntry entry) => Path.Combine(_folder, entry.ItemId, entry.StoredRelPath);
-    /// <summary>Quarantined files are listed, not copied: the backup folder holds none.</summary>
-    public string? QuarantinedFile(QuarantineRow row) => null;
+    /// <summary>
+    /// Quarantined files are listed, not copied; only those the owner opted in are held, in opted-in\ (copied at backup
+    /// or top-up time). Null unless the row is opted in and the held copy, read inside the folder, has the row's SHA-256.
+    /// </summary>
+    public string? QuarantinedFile(QuarantineRow row)
+    {
+        if (!row.OptedIn || BackupLayout.OptedInPath(_folder, row) is not { } path) return null;
+        try
+        {
+            using var s = BackupReaders.OpenConfined(_folder, Path.GetRelativePath(_folder, path));
+            return Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(s)) == row.Sha256 ? path : null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+    }
 
     public Stream OpenEntry(BackupEntry entry)
     {

@@ -110,4 +110,83 @@ public sealed class BackupRunTests : IDisposable
         var third = new BackupRun(Options(writer)).Run();                     // nothing changed: nothing copied, nothing new gone
         Assert.Equal((0, 0, 2), (third.Copied, third.Gone, writer.Creates));
     }
+
+    /// <summary>tool.exe and other.exe are signed; unsigned.exe is not.</summary>
+    sealed class Signed : Collectors.ISignatureChecker
+    {
+        public Collectors.SignatureInfo Check(string path) => Path.GetFileName(path) == "unsigned.exe"
+            ? new(Collectors.SignatureStatus.Unsigned, null, false) : new(Collectors.SignatureStatus.Valid, "Contoso Ltd", false);
+    }
+
+    [Fact]
+    public void An_opted_in_signed_program_is_copied_on_the_next_run_and_the_backup_folder_holds_it()
+    {
+        byte[] tool = [0x4D, 0x5A, 1, 2, 3], other = [0x4D, 0x5A, 4], unsigned = [0x4D, 0x5A, 5];
+        Directory.CreateDirectory(Path.Combine(Old, "Tools"));
+        File.WriteAllBytes(Path.Combine(Old, "Tools", "tool.exe"), tool);
+        File.WriteAllBytes(Path.Combine(Old, "Tools", "other.exe"), other);
+        File.WriteAllBytes(Path.Combine(Old, "Tools", "unsigned.exe"), unsigned);
+        var options = Options() with { Signatures = new Signed() };
+        new BackupRun(options).Run();
+        using (var store = BackupStore.Open(BackupLayout.Db(Backup)))
+        {
+            Assert.Equal(3, store.Quarantine().Count);
+            store.SetOptIn(Path.Combine(Old, "Tools", "tool.exe"), true);
+            store.SetOptIn(Path.Combine(Old, "Tools", "unsigned.exe"), true);   // the owner cannot opt an unsigned file in
+        }
+
+        var r = new BackupRun(options).Run();                                       // a top-up: nothing else changed
+
+        Assert.Equal((0, 1), (r.Copied, r.OptedIn));
+        Assert.Empty(Directory.GetFiles(Path.Combine(Backup, MigrationIds.Files, "users", "bob", "Tools")));   // never among the files
+        using (var reader = new Migration.Restore.FolderBackupReader(Backup))
+        {
+            var rows = reader.Quarantine().ToDictionary(q => Path.GetFileName(q.SourcePath));
+            var held = reader.QuarantinedFile(rows["tool.exe"]);
+            Assert.NotNull(held);
+            Assert.StartsWith(Path.Combine(Backup, BackupLayout.OptedInFolder), held, StringComparison.OrdinalIgnoreCase);
+            Assert.Equal(tool, File.ReadAllBytes(held));
+            Assert.Null(reader.QuarantinedFile(rows["other.exe"]));                 // not opted in
+            Assert.Null(reader.QuarantinedFile(rows["unsigned.exe"]));              // opted in, not signed
+        }
+        Assert.Equal(0, new BackupRun(options).Run().OptedIn);                      // already held: not copied again
+    }
+
+    [Fact]
+    public void An_opted_in_program_that_changed_since_the_opt_in_is_not_held()
+    {
+        Directory.CreateDirectory(Path.Combine(Old, "Tools"));
+        var exe = Path.Combine(Old, "Tools", "tool.exe");
+        File.WriteAllBytes(exe, [0x4D, 0x5A, 1]);
+        var options = Options() with { Signatures = new Signed() };
+        new BackupRun(options).Run();
+        using (var store = BackupStore.Open(BackupLayout.Db(Backup))) store.SetOptIn(exe, true);
+        new BackupRun(options).Run();
+        var held = Path.Combine(Backup, BackupLayout.OptedInFolder);
+        var copy = Directory.GetFiles(held, "tool.exe", SearchOption.AllDirectories).Single();
+        File.WriteAllBytes(copy, [0x4D, 0x5A, 9]);                                  // tampered with on the backup drive
+
+        using var reader = new Migration.Restore.FolderBackupReader(Backup);
+        Assert.Null(reader.QuarantinedFile(reader.Quarantine().Single()));          // not the file the owner opted in
+    }
+
+    [Fact]
+    public void An_opt_in_is_for_the_content_the_owner_saw_and_ends_when_the_program_changes()
+    {
+        Directory.CreateDirectory(Path.Combine(Old, "Tools"));
+        var exe = Path.Combine(Old, "Tools", "tool.exe");
+        File.WriteAllBytes(exe, [0x4D, 0x5A, 1]);
+        var options = Options() with { Signatures = new Signed() };
+        new BackupRun(options).Run();
+        using (var store = BackupStore.Open(BackupLayout.Db(Backup))) store.SetOptIn(exe, true);
+        File.WriteAllBytes(exe, [0x4D, 0x5A, 2]);
+        File.SetLastWriteTimeUtc(exe, DateTime.UtcNow.AddMinutes(1));
+
+        var r = new BackupRun(options).Run();
+
+        Assert.Equal(0, r.OptedIn);
+        using var after = BackupStore.Open(BackupLayout.Db(Backup));
+        Assert.False(after.Quarantine().Single().OptedIn);
+        Assert.False(Directory.Exists(Path.Combine(Backup, BackupLayout.OptedInFolder)));
+    }
 }

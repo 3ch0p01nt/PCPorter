@@ -125,7 +125,7 @@ public interface IMigrationItem : IBackupItem, IRestoreItem
 /// <summary>The items of a run, by id. Ids are unique, valid, and never a backup folder name the engine owns.</summary>
 public sealed partial class ItemRegistry
 {
-    static readonly string[] Reserved = [BackupLayout.MetaFolder];
+    static readonly string[] Reserved = [BackupLayout.MetaFolder, BackupLayout.OptedInFolder];
 
     readonly Dictionary<string, IBackupItem> _byId = new(StringComparer.Ordinal);
 

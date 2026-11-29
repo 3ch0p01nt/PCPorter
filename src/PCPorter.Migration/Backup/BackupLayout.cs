@@ -17,6 +17,18 @@ public static class BackupLayout
 
     public static string MetaOf(string backupFolder, BackupEntry e) => Path.Combine(backupFolder, MetaFolder, e.ItemId, e.StoredRelPath);
 
+    /// <summary>Quarantined programs the owner opted back in (plan 7.1), each under its SHA-256: never among the files.</summary>
+    public const string OptedInFolder = "opted-in";
+
+    /// <summary>
+    /// Where an opted-in quarantined file is kept: opted-in\&lt;sha256&gt;\&lt;its name&gt;; null when the row has no
+    /// usable hash (it could not be read on the old PC).
+    /// </summary>
+    public static string? OptedInPath(string backupFolder, QuarantineRow row) =>
+        row.Sha256.Length == 64 && row.Sha256.All(char.IsAsciiHexDigitLower)
+            ? Path.Combine(backupFolder, OptedInFolder, row.Sha256, NameMap.Safe(Path.GetFileName(row.SourcePath)).Name)
+            : null;
+
     /// <summary>
     /// Makes secrets\ before anything is written into it (plan 7.8): on NTFS/ReFS with the owner-only ACL of a case
     /// folder (SYSTEM, Administrators, the signed-in and the running account; not inherited from the backup folder), so
@@ -32,7 +44,7 @@ public static class BackupLayout
     public static int RemovePartials(string backupFolder)
     {
         int removed = 0;
-        foreach (var area in new[] { MigrationIds.Files, MigrationIds.Secrets, MetaFolder })
+        foreach (var area in new[] { MigrationIds.Files, MigrationIds.Secrets, MetaFolder, OptedInFolder })
         {
             var root = LongPath.Prefix(Path.GetFullPath(Path.Combine(backupFolder, area)));
             if (!Directory.Exists(root)) continue;
