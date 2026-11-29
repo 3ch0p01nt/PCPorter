@@ -223,7 +223,7 @@ Every item has a manual fallback for when PCPorter cannot run on the new PC (sec
 | Public folder | Mirror | `C:\Users\Public` | A | Same |
 | Other drives' data | Mirror | Same drive letter if it exists, else `C:\From old PC\<letter>` | A | Same |
 | Don't-lose-it finds | Mirror (secrets to `secrets\`) | Original path if allowed, else `From old PC` | A | Same |
-| Quarantined files | Listed (SHA-256, signer) | Only opted-in signed files that pass section 6 | A | Not restored |
+| Quarantined files | Listed (SHA-256, signer); opted-in signed ones copied to `opted-in\<sha256>\`, and an opt-in ends when the file changes | Only opted-in signed files that pass section 6 | A | Not restored |
 
 **Pairing rules:** only accounts with a profile (ProfileList entry) can be paired. A brand-new account must sign in once;
 then that user opens PCPorter > **Finish my move**, which restores their files and settings. PCPorter never creates a
@@ -332,7 +332,7 @@ As 2026-11-27 section 5, plus:
   `pending`, and the next start offers Continue or Undo. Run/RunOnce is not used (an admin EXE does not start from it,
   and the path could be a replaceable file on the USB drive). Instead the verified EXE is copied to admin-only
   `%ProgramData%\PCPorter\bin` (hash checked before every start) and a scheduled task "at logon of <SID>, highest
-  privileges" reopens PCPorter on the Results page and applies the sign-out-first settings. Journalled; removed at the end.
+  privileges" reopens PCPorter on the Results page and applies the sign-out-first settings. Journalled; removed only after the sign-out-first settings are applied (4.6).
   The task is made only when the paired user is an administrator (a `requireAdministrator` EXE cannot start from a
   standard user's task: error 740); battery conditions off, no time limit, ignore new instances, 30 s delay.
 - **Explorer refresh:** settings that need it are grouped; one "sign out and back in" prompt at the end.
@@ -342,8 +342,13 @@ As 2026-11-27 section 5, plus:
   confirmed by a higher `SequenceNumber` in `root\default:SystemRestore` (the API returns success even when it skips); if missing,
   the owner is told undo comes from the journal only.
 - **Undo:** journal rows in reverse; added files removed; overwritten files/values back from
-  `%ProgramData%\PCPorter\undo\<run>\`; apps installed by the run uninstall only on request.
-- **Partial runs:** Retry failed; restore one item again; a later run on the same backup skips what is done.
+  `%ProgramData%\PCPorter\undo\<run>\`; apps installed by the run uninstall only on request. An overwritten file
+  comes back with its content, not its old owner or permissions (the file writer never overwrites, so this only affects
+  settings files).
+- **Partial runs:** Retry failed; restore one item again; a later run on the same backup skips what is done. An action
+  left half done, or retried, is rolled back first; keys and folders it created stay in the journal in place, so later
+  actions' values are kept and undo still removes them. A backup is identified by its folder name (for a direct restore,
+  the old drive's root).
 - **Direct restore from the old drive:** `OldDriveReader` applies the same excludes and quarantine on the fly.
 
 ### 8.1 winget from an elevated process
@@ -439,7 +444,7 @@ no user-writable winget; quarantine; no AV/DPAPI copies; secrets only in `secret
 |---|---|
 | Unit | Every class test-first: hasher, store, copier, excludes, quarantine, each item's Backup/Preview/Restore/Undo against `FakeTargetSystem` |
 | Fixture | `OldPcDrive` grows: long paths, ADS incl. Zone.Identifier, junction loop, hard links, placeholder attributes, sparse, unicode/case-collision/reserved names, `.jpg` with MZ header, fake executables, >4 GB sparse file, Steam library, game saves, Sticky Notes, Outlook PST + signatures, Wi-Fi XML, bookmarks, KeePass file, a password CSV in Downloads |
-| Round trip (fast level) | Back up the fixture drive -> restore into `FakeTargetSystem` -> compare hashes, owners, quarantine, journal; undo -> identical to before |
+| Round trip (fast level) | Back up the fixture drive -> restore into `FakeTargetSystem` -> compare hashes, owners, quarantine, journal; undo -> identical to before. Files over 1 GB are skipped on the fake (the 4 GB fixture file is a smoke step) |
 | Redirected real target | `RealTargetSystem` pointed at a temp NTFS root + two private hives (user and classes) via `RegLoadAppKey`, addressed only relative to their root handles (a read-only handle is no write guard; plan-only safety stays with the fake): real file, owner and registry code, nothing touches this PC's settings |
 | Manual-path script | `restore-manual.ps1` run in Constrained Language Mode against a temp root; robocopy `/B` lines checked against a backup whose ACL names an unknown SID |
 | Smoke (elevated, real) | Live VSS backup of a planted test folder to the NTFS/exFAT/FAT32(refused)/full/read-only VHDs; unplug mid-copy (dismount + remount the VHD) resumes after the dirty-bit check; verify catches a flipped byte; top-up copies only changes; `restore --plan-only` from each backup |
