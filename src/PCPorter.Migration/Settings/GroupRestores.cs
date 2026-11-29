@@ -82,6 +82,20 @@ public sealed class ExplorerRestore() : RegistryGroupRestore(WindowsSettings.Exp
     }
 }
 
+/// <summary>
+/// Mouse and keyboard (task 4.4c): speed, buttons, pointer scheme, keyboard repeat, wheel and touchpad into the
+/// signed-in user's hive. Windows reads them at sign-in; nothing acts as the caller.
+/// </summary>
+public sealed class InputRestore() : RegistryGroupRestore(WindowsSettings.Input)
+{
+    protected override void Extra(SettingsRestoreContext context, SettingsUser user, CancellationToken ct)
+    {
+        if (user.Facts?.TryGetValue("pointerScheme", out var scheme) == true)
+            context.Notes.Add($"The pointer scheme \"{scheme}\" is set; a scheme with its own pointer files needs them installed again.");
+        context.Notes.Add("Mouse and keyboard settings take effect the next time you sign in.");
+    }
+}
+
 /// <summary>The groups whose restore is built, by id (the rest are restored in later steps or are checklist only).</summary>
 public static class SettingsRestores
 {
@@ -89,5 +103,6 @@ public static class SettingsRestores
     {
         new AppearanceRestore(),
         new ExplorerRestore(),
+        new InputRestore(),
     }.ToDictionary(r => r.GroupId, StringComparer.Ordinal);
 }
