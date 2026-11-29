@@ -84,6 +84,7 @@ public sealed class JobPage(string memoryKey, TextBlock status, InfoBar result, 
         catch (Exception ex)
         {
             var err = JobErrors.Describe(ex, what, Logging.Folder);
+            Status.Set(err.Title + ".");             // Narrator hears that it ended, not only the box that opened
             failed?.Invoke(err);
             if (err.Kind == JobErrorKind.CantStart) Show(err.Title, err.Message, InfoBarSeverity.Warning);
             else

@@ -132,4 +132,36 @@ public sealed class RestoreSessionTests : IDisposable
         Assert.NotEqual(RunState.Pending, done.State);
         Assert.Empty(s.Unfinished());
     }
+
+    [Fact]
+    public void A_run_stopped_at_a_guided_step_by_closing_PCPorter_continues_after_a_restart_and_retry_clears_its_failures()
+    {
+        string runId;
+        using (var cts = new CancellationTokenSource())
+        {
+            var closing = new GuidedStepGate();
+            closing.Asked += _ => cts.Cancel();                          // PCPorter closes while the run waits for the owner
+            using var s = new RestoreSession(_tools, closing);
+            s.Open(RestoreFrom.BackupFolder, _backup, default);
+            s.RunScan(default);
+            var selected = ReviewNode.Selected(ReviewNode.Build(s.BuildReview(default)));
+            try { runId = s.Run(selected, RestoreHooks.None, cts.Token).RunId; }
+            catch (OperationCanceledException) { runId = Assert.Single(s.Unfinished()).RunId; }
+        }
+        Assert.Equal(RunState.Pending, RestoreRuns.All(_tools.Paths()).Single(x => x.RunId == runId).State);
+
+        // The next start: new tools (the test mode's fakes start again), the same backup, Continue.
+        var restarted = MoveFixture.Tools(_root.FullName);
+        using var again = new RestoreSession(restarted, Owner());
+        again.Open(RestoreFrom.BackupFolder, _backup, default);
+        Assert.Contains(again.Unfinished(), u => u.RunId == runId);
+        again.RunScan(default);
+        var r = again.Continue(runId, afterSignIn: false, RestoreHooks.None, default);
+        Assert.NotEqual(RunState.Pending, r.State);
+        if (r.Failed > 0)
+        {
+            var retry = again.RetryFailed(RestoreHooks.None, default);
+            Assert.True(retry.Failed == 0, string.Join("; ", retry.Actions.Where(a => a.Status == ActionStatus.Failed).Select(a => $"{a.ItemId} {a.Label}: {a.Note}")));
+        }
+    }
 }

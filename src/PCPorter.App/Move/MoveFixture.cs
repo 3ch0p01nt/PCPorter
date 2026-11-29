@@ -73,7 +73,8 @@ public static class MoveFixture
         var newPc = Path.Combine(root, "newpc");
         var oldDrive = Path.Combine(root, OldDriveFolder) + "\\";
         Directory.CreateDirectory(Path.Combine(newPc, "files", "C", "Users", UserName));
-        var fakes = new Fakes();
+        Directory.CreateDirectory(own);
+        var fakes = new Fakes(Path.Combine(own, "winget-failed-once"));
         string Work(string name) => Directory.CreateDirectory(Path.Combine(own, "work", name)).FullName;
 
         return new MoveTools
@@ -122,6 +123,7 @@ public static class MoveFixture
             IsAdministrator = _ => false,
             NewStagingFolder = () => Path.Combine(Work("staging"), Guid.NewGuid().ToString("N")[..12]),
             ReadablePagesRoot = () => Path.Combine(own, "pages"),
+            MemoryFile = Path.Combine(own, "move-wizard.json"),
         };
     }
 
@@ -148,13 +150,13 @@ public static class MoveFixture
     }
 
     /// <summary>The fake Windows of the test mode: it only remembers what it was asked.</summary>
-    sealed class Fakes : IAppProcesses, IPowerPlans, IRestorePoints, IInstalledApps
+    sealed class Fakes(string wingetMarker) : IAppProcesses, IPowerPlans, IRestorePoints, IInstalledApps
     {
         readonly Lock _gate = new();
         string? _power = "381b4222-f694-41f0-9685-ff5bb260df2e";
         long _sequence = 10;
 
-        public FakeWinget Winget { get; } = new();
+        public FakeWinget Winget { get; } = new(wingetMarker);
         public FakeTasks Tasks { get; } = new();
         public FakeWifi Wifi { get; } = new();
 
@@ -191,11 +193,13 @@ public static class MoveFixture
         }
     }
 
-    /// <summary>winget that installs nothing: it says yes to every install and knows the options PCPorter passes.</summary>
-    sealed class FakeWinget : IWingetProcess
+    /// <summary>
+    /// winget that installs nothing: it says yes to every install and knows the options PCPorter passes. The very first
+    /// install of the test-mode folder fails (a marker file remembers it, so a restart of PCPorter does not fail again).
+    /// </summary>
+    sealed class FakeWinget(string failedOnceMarker) : IWingetProcess
     {
         readonly HashSet<string> _installed = new(StringComparer.OrdinalIgnoreCase);
-        int _calls;
 
         public bool Installed(string id) { lock (_installed) return _installed.Contains(id); }
 
@@ -207,8 +211,15 @@ public static class MoveFixture
             // The first install "fails" (no network), so Retry failed and "Did we miss anything?" have something to show.
             if (args is ["install", "--id", var id, ..])
             {
-                if (Interlocked.Increment(ref _calls) == 1) return new ProcessResult(unchecked((int)0x8A150107), "", false);
-                lock (_installed) _installed.Add(id);
+                lock (_installed)
+                {
+                    if (!File.Exists(failedOnceMarker))
+                    {
+                        File.WriteAllText(failedOnceMarker, id);
+                        return new ProcessResult(unchecked((int)0x8A150107), "", false);
+                    }
+                    _installed.Add(id);
+                }
             }
             return new ProcessResult(0, "", false);
         }

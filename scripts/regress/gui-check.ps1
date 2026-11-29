@@ -719,7 +719,7 @@ function Try-Refused([string] $folder) {
 # Phase 1
 # ---------------------------------------------------------------------------------------------------------------------
 # ---------------------------------------------------------------------------------------------------------------------
-# Section M (-Only Move): Move to my new PC in the debug build's test mode (tasks 6.1-6.3)
+# Section M (-Only Move): Move to my new PC in the debug build's test mode (tasks 6.1-6.3, 6.5)
 # ---------------------------------------------------------------------------------------------------------------------
 # The two wizards share x:Names; the restore wizard's own ones carry an R in front (RStepTitle, RNextButton...).
 function Step-Of([string] $titleId) { $e = El $titleId 1; if ($e) { $e.Current.Name } else { '' } }
@@ -780,15 +780,43 @@ function Invoke-MoveSection {
         $s3 = Wait-StepLike 'StepTitle' 'Step 3 of 6*' 120
         $preview = Text-Of 'PreviewSummary'
         Check 'B.3' 'Backup step 3: the move plan preview shows files, users, time and whether it fits (nothing copied yet)' ($s3 -and $preview -like '*of files from*user*' -and $preview -like '*fits*' -and -not (Test-Path (Join-Path $usb 'PCPorter'))) "step 3=$s3; '$preview'"
+        $live = @(Drain-Live)                 # before walking the tree below
+        $stree = El 'SelectionTree' 5
+        $sboxes = if ($stree) { @($stree.FindAll($TS::Descendants, (Cond $AE::ControlTypeProperty $CT::CheckBox)) | ForEach-Object { $_.Current.Name }) } else { @() }
+        Check 'B.3a' 'Backup step 3: the selection tree lists the folders (users) and the steps to pick, all with a tick box' ($sboxes.Count -ge 2 -and ($sboxes | Where-Object { $_ -like 'Files*' }) -and ($sboxes | Where-Object { $_ -like '*Users\bob*' })) "tick boxes $($sboxes.Count): $((@($sboxes) | Select-Object -First 4) -join ' | ')"
         Invoke-Id 'NextButton'
         $s4 = Wait-StepLike 'StepTitle' 'Step 4 of 6*' 10
         Check 'B.4' 'Backup step 4: before you back up, with the Secrets choice and the check afterwards' ($s4 -and (Present 'Keep-secrets') -and (Present 'VerifyFull')) "step 4=$s4; secrets box=$(Present 'Keep-secrets')"
+        if ($script:LiveOk) {
+            $live = @($live) + @(Drain-Live)
+            $steps = @($live | Where-Object { $_.Id -eq 'StepTitle' -and $_.Text -like 'Step * of 6*' } | ForEach-Object Text | Select-Object -Unique)
+            $other = @($live | Where-Object { $_.Id -ne 'StepTitle' } | ForEach-Object { "$($_.Id)='$($_.Text)'" })
+            Check 'A.1' 'Narrator: each backup step is announced (a live region on the step title)' ($steps.Count -ge 4) "step announcements: $($steps -join ' | '); other events: $($other -join ' | ')"
+        }
+        else { Skip 'A.1' 'Narrator: step announcements' 'the live-region recorder is unavailable' }
+
+        # 6.5 page memory: a backup stopped at once is half done; after a restart the wizard reopens on its run step.
         Invoke-Id 'NextButton'
         $s5 = Wait-StepLike 'StepTitle' 'Step 5 of 6*' 10
-        $line = Wait-Until { $t = Text-Of 'RunLine'; if ($t -and $t -ne 'Starting...') { $t } } 30
+        if (Wait-Enabled 'CancelButton' 5) { Invoke-Id 'CancelButton' }
+        $ended = Wait-Until { $t = Text-Of 'Status'; if ($t -like 'Backup stopped*' -or $t -like 'Backup done*') { $t } } 300
+        if ($ended -like 'Backup stopped*') {
+            $mem = Test-Path -LiteralPath (Join-Path $mf 'pcporter\move-wizard.json')
+            $closed = Stop-App
+            $env:PCPORTER_MOVE_FIXTURE = $mf
+            try { Start-App } finally { Remove-Item Env:PCPORTER_MOVE_FIXTURE -ErrorAction SilentlyContinue }
+            $again = Wait-StepLike 'StepTitle' 'Step 5 of 6*' 20
+            $cont = Text-Of 'NextButton'
+            Check 'B.5a' 'Page memory: a stopped backup reopens on its run step after PCPorter is closed and started again, with Continue the backup' ($mem -and $closed -and $again -and $cont -like 'Continue the backup*') "memory written=$mem; closed=$closed; reopened on step 5=$again; button '$cont'"
+            Invoke-Id 'NextButton'
+        }
+        else { Skip 'B.5a' 'Page memory for a half-done backup' "the backup finished before Cancel reached it ('$ended')" }
+        $line = Wait-Until { $t = Text-Of 'RunLine'; if ($t -and $t -ne 'Starting...' -and $t -notlike 'This backup was not finished*') { $t } } 30
         $s6 = Wait-StepLike 'StepTitle' 'Step 6 of 6*' 300
         $status = Text-Of 'Status'
         Check 'B.5' 'Backup steps 5-6: the run shows its progress, then the result' ($s5 -and $line -and $s6 -and $status -like 'Backup done*') "run step=$s5; a progress line=$([bool]$line); done=$s6; status '$status'"
+        $memLeft = Test-Path -LiteralPath (Join-Path $mf 'pcporter\move-wizard.json')
+        Check 'B.5b' 'Page memory: a backup that finished is not reopened (its memory is gone)' (-not $memLeft) "memory file left=$memLeft"
         $case = @(Get-ChildItem -LiteralPath (Join-Path $usb 'PCPorter') -Directory -ErrorAction SilentlyContinue | Select-Object -First 1)
         $html = if ($case) { Join-Path $case[0].FullName 'Backup.html' } else { '' }
         $page = if ($html -and (Test-Path -LiteralPath $html)) { Get-Content -LiteralPath $html -Raw } else { '' }
@@ -830,9 +858,36 @@ function Invoke-MoveSection {
         Check 'R.3' 'Restore step 4: the review tree with three-state ticks; unticking Files changes the totals, ticking it ticks all again' ($r4 -and $filesBox -and $totals -like '*ticked*' -and $totals1 -ne $totals2) "step 4=$r4; Files box $state0 -> $state1 -> $(if ($filesBox) { Get-ToggleOf $filesBox }); totals '$totals' / '$totals1' / '$totals2'"
         Invoke-Id 'RNextButton'
         $r5 = Wait-StepLike 'RStepTitle' 'Step 5 of 6*' 10
+        # 6.5 page memory: PCPorter closed while the run waits at a guided step (Stop and close) leaves the run pending;
+        # started again, the restore wizard reopens on it with Continue it.
+        if (Present 'GuidedDone' 120) {
+            Post-Close
+            $d = Find-Dialog 'Stop and close?' 15
+            if ($d) { Click-DialogButton $d '6' 'Yes' }
+            $exited = $script:App.Proc.WaitForExit(60000)
+            if ($script:LiveOk) { [GuiCheck.Live]::Stop() }
+            if (-not $exited) { Stop-Process -Id $script:App.Proc.Id -Force -ErrorAction SilentlyContinue }
+            $script:App = $null
+            $pending = @(Get-ChildItem -LiteralPath (Join-Path $mf 'pcporter\restore') -Directory -ErrorAction SilentlyContinue).Count
+            $env:PCPORTER_MOVE_FIXTURE = $mf
+            try { Start-App } finally { Remove-Item Env:PCPORTER_MOVE_FIXTURE -ErrorAction SilentlyContinue }
+            $reopened = Wait-StepLike 'RStepTitle' 'Step 2 of 6*' 60
+            $offer = Present 'ContinueRun' 30
+            Check 'R.3a' 'Page memory: a restore stopped by closing PCPorter reopens after a restart on its pending run, with Continue it and Undo it' ($d -and $exited -and $pending -eq 1 -and $reopened -and $offer -and (Present 'UndoUnfinished')) "asked=$([bool]$d); closed=$exited; run folders $pending; reopened on step 2=$reopened; Continue it=$offer"
+            if ($offer) { Invoke-Id 'ContinueRun' }
+        }
+        else { Skip 'R.3a' 'Page memory for a half-done restore' 'the run asked for no guided step to stop at' }
         $r6 = Wait-Results 300
         $rstatus = Text-Of 'RStatus'
         Check 'R.4' 'Restore steps 5-6: the run (the guided browser imports answered Done), then the results' ($r5 -and $r6 -and ($rstatus -like 'Restore done*' -or $rstatus -like '*with problems*' -or $rstatus -like 'Almost done*')) "run=$r5; results=$([bool]$r6); status '$rstatus'"
+        if ($script:LiveOk) {
+            $live = @(Drain-Live)
+            $rsteps = @($live | Where-Object { $_.Id -eq 'RStepTitle' } | ForEach-Object Text | Select-Object -Unique)
+            $said = @($live | Where-Object { $_.Id -eq 'RStatus' -and ($_.Text -like 'Restore done*' -or $_.Text -like '*with problems*' -or $_.Text -like 'Almost done*') })
+            $marks = @($live | Where-Object { $_.Text -like '*% of the restore done*' -or $_.Text -like '*% backed up*' } | ForEach-Object Text)
+            Check 'A.2' 'Narrator: the restore steps and its result are announced; progress only at milestones' ($rsteps.Count -ge 2 -and $said.Count -ge 1) "steps: $($rsteps -join ' | '); result said=$($said.Count); milestones: $($marks -join ' | ')"
+        }
+        else { Skip 'A.2' 'Narrator: restore announcements' 'the live-region recorder is unavailable' }
         $runs = @(Get-ChildItem -LiteralPath (Join-Path $mf 'pcporter\restore') -Directory -ErrorAction SilentlyContinue)
         $migration = $runs.Count -eq 1 -and (Test-Path -LiteralPath (Join-Path $runs[0].FullName 'Migration.html'))
         Check 'R.5' 'Results: Migration.html written; Open it, the checklist, Did we miss anything, Undo offered' ($migration -and (Present 'OpenMigration') -and (Present 'MissCheckButton') -and (Present 'UndoButton') -and (Present 'DeleteSecrets')) "runs $($runs.Count); Migration.html=$migration (not opened: it would start a browser)"

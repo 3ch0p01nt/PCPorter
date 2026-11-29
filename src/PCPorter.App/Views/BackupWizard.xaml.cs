@@ -26,6 +26,8 @@ public partial class BackupWizard : UserControl
 {
     const string MemoryKey = "move-backup";
     const int Source = 0, Check = 1, Preview = 2, Before = 3, Run = 4, Done = 5;
+    /// <summary>The run's step: from here on a backup is half done and reopens after a restart (page memory).</summary>
+    public const int RunStep = Run;
     static readonly string[] Titles =
     [
         "Step 1 of 6: what to back up, and where to",
@@ -37,17 +39,20 @@ public partial class BackupWizard : UserControl
     ];
 
     readonly JobPage _job;
+    readonly LiveStatus _stepLive;
     readonly StackPanel[] _steps;
     readonly List<(ExcludeCategory Category, CheckBox Box)> _categories = [];
     BackupSession? _session;
     BackupControl? _control;
     PreflightResult? _check;
+    IReadOnlyList<ReviewNode> _tree = [];
     int _step;
     bool _thisPc, _attached;
 
     public BackupWizard()
     {
         InitializeComponent();
+        _stepLive = new LiveStatus(StepTitle);
         _steps = [StepSource, StepCheck, StepPreview, StepBefore, StepRun, StepResult];
         _job = new JobPage(MemoryKey, Status, Result, NextButton, CancelButton, OpenReport, OpenFolder, BusyBar,
             busy => { BackButton.IsEnabled = BackToMove.IsEnabled = !busy; StepSource.IsEnabled = !busy; });
@@ -74,6 +79,8 @@ public partial class BackupWizard : UserControl
         _session?.Dispose();
         _session = null;
         _check = null;
+        _tree = [];
+        SelectionTree.ItemsSource = null;
         _thisPc = thisPc;
         WizardTitle.Text = thisPc ? "Back up this PC" : "Back up a drive from another PC";
         ThisPcPanel.Visibility = thisPc ? Visibility.Visible : Visibility.Collapsed;
@@ -91,11 +98,45 @@ public partial class BackupWizard : UserControl
         _job.ShowLastRun("Last backup");
     }
 
+    /// <summary>
+    /// Reopens a backup that was running (or stopped) when PCPorter closed, on its run step (page memory): Continue the
+    /// backup goes on in the same case folder, so what was copied is kept and only the rest is copied.
+    /// </summary>
+    public void Resume(WizardState state)
+    {
+        if (_job.Running || state.ToChoice() is not { } choice) return;
+        Begin(choice.From == BackupFrom.ThisPc);
+        _session = new BackupSession(Tools, choice);
+        foreach (var (category, box) in _categories) box.IsChecked = !choice.LeftOut.Contains(category.Id);
+        VerifyFull.IsChecked = choice.Verify == VerifyMode.Full;
+        Show(Run);
+        NextButton.Visibility = Visibility.Visible;
+        NextButton.Content = "Continue the backup";
+        RunBar.IsIndeterminate = false;
+        RunBar.Value = 0;
+        RunLine.Text = $"This backup was not finished when PCPorter closed ({choice.SaveRoot}). Continue it: what was copied is kept and only the rest is copied.";
+        _job.Status.Set("A backup was not finished. Press Continue the backup to go on.");
+        NextButton.Focus();
+    }
+
+    WizardMemory Memory => Tools.Memory;
+
+    void Remember(BackupChoice choice, string? folder) => Memory.Save(WizardState.OfBackup(Run, choice, folder));
+
+    void Wizard_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (!WizardKeys.IsBack(e) || BackButton.Visibility != Visibility.Visible || !BackButton.IsEnabled) return;
+        e.Handled = true;
+        Back_Click(BackButton, e);
+    }
+
+    void Tree_KeyDown(object sender, System.Windows.Input.KeyEventArgs e) => WizardKeys.ToggleSelected(SelectionTree, e);
+
     void Show(int step)
     {
         _step = step;
         for (int i = 0; i < _steps.Length; i++) _steps[i].Visibility = i == step ? Visibility.Visible : Visibility.Collapsed;
-        StepTitle.Text = Titles[step];
+        _stepLive.SetAfterLayout(Titles[step]);                       // Narrator says which step this is
         BackButton.Visibility = step is Check or Preview or Before ? Visibility.Visible : Visibility.Collapsed;
         NextButton.Content = step switch { Before => "Start the backup", Run => "Start the backup", Done => "Finish", _ => "Next" };
         NextButton.Visibility = step == Run ? Visibility.Collapsed : Visibility.Visible;
@@ -156,6 +197,7 @@ public partial class BackupWizard : UserControl
             case Check: await StartPreview(); break;
             case Preview: ShowBefore(); break;
             case Before: await StartRun(); break;
+            case Run: await StartRun(); break;            // a backup reopened after a restart: Continue the backup
             case Done: Close(); break;
         }
     }
@@ -173,6 +215,8 @@ public partial class BackupWizard : UserControl
     {
         if (_job.Running) return;
         if (_step != Run) { _session?.Dispose(); _session = null; }
+        Memory.Clear();                                   // closed by the owner: nothing to reopen at the next start
+        TaskbarProgress.Set(this, MoveActivity.Idle);
         Closed?.Invoke(this, EventArgs.Empty);
     }
 
@@ -252,6 +296,13 @@ public partial class BackupWizard : UserControl
         PreviewDisks.Text = p.OldDisks.Count == 0 ? ""
             : "The old disk: " + string.Join("; ", p.OldDisks.Select(d => $"{d.Name ?? "disk"} {d.MediaType} {d.Health ?? "health unknown"}{(d.WearPercent is { } w ? $", {w}% worn" : "")}"));
         PreviewNotes.ItemsSource = p.Notes.Concat(_session!.SourceNotes).Concat(check.Findings.Where(f => f.Level != PreflightLevel.Note || f.Id == "cloud-folders").Select(f => f.Message)).Distinct().ToList();
+        _tree = ReviewNode.Build(BackupTree.Build(p, _session.Choice));
+        foreach (var files in _tree.Where(n => n.ItemId == PCPorter.Migration.MigrationIds.Files))
+        {
+            files.IsExpanded = true;                       // the users and folders are the first thing to pick
+            foreach (var group in files.Children) group.IsExpanded = true;
+        }
+        SelectionTree.ItemsSource = _tree;
         Show(Preview);
         _job.Status.Set(check.CanStart ? "This is what the backup will do. Nothing has been copied yet." : "The check found something to fix first: see below.");
         if (!check.CanStart) NextButton.IsEnabled = false;
@@ -296,19 +347,31 @@ public partial class BackupWizard : UserControl
     async Task StartRun()
     {
         if (_session is not { } session) return;
-        session.Choice = session.Choice with
+        var choice = session.Choice with
         {
             LeftOut = _categories.Where(c => c.Box.IsChecked != true).Select(c => c.Category.Id).ToHashSet(StringComparer.Ordinal),
             Verify = VerifyFull.IsChecked == true ? VerifyMode.Full : VerifyMode.Quick,
         };
+        // The selection tree's ticks (a backup reopened after a restart has no tree: it keeps the picks it was started with).
+        if (_tree.Count > 0 && session.Preview is { } preview) choice = BackupTree.Apply(choice, preview, ReviewNode.Ticks(_tree));
+        session.Choice = choice;
+        Remember(choice, null);
         var control = _control = new BackupControl();
         control.Paused += pause => Dispatcher.BeginInvoke(() => ShowPause(pause));
+        double? lastPercent = null;
+        bool folderKept = false;
         var progress = new Progress<BackupProgress>(p =>
         {
             RunLine.Text = MoveRules.BackupLine(p);
-            if (MoveRules.Percent(p) is { } pct) { RunBar.IsIndeterminate = false; RunBar.Value = pct; }
+            var pct = MoveRules.Percent(p);
+            if (pct is { } v) { RunBar.IsIndeterminate = false; RunBar.Value = v; }
             else RunBar.IsIndeterminate = p.Phase is not (BackupPhase.Paused or BackupPhase.Done);
-            _job.Status.Progress(RunLine.Text);
+            // Narrator hears the milestones (25, 50, 75%), the pauses and the result, not every line.
+            if (pct is { } now && MoveRules.Milestone(lastPercent, now) is { } m) _job.Status.Set(MoveRules.BackupMilestone(m, p.Remaining));
+            else _job.Status.Show(RunLine.Text);
+            if (pct is not null) lastPercent = pct;
+            if (p.Phase != BackupPhase.Paused) TaskbarProgress.Set(this, MoveActivity.Running, pct);
+            if (!folderKept && session.BackupFolder is { } folder) { folderKept = true; Remember(choice, folder); }
         });
         Show(Run);
         PauseBar.IsOpen = false;
@@ -316,6 +379,7 @@ public partial class BackupWizard : UserControl
         PauseButton.Visibility = Visibility.Visible;
         RunBar.IsIndeterminate = true;
         RunLine.Text = "Starting...";
+        TaskbarProgress.Set(this, MoveActivity.Running);
         await _job.RunAsync(ct =>
         {
             Dispatcher.BeginInvoke(() => PauseButton.IsEnabled = true);
@@ -325,8 +389,10 @@ public partial class BackupWizard : UserControl
             _job.Status.Set("Backup stopped.");
             _job.Show("Stopped", "What was copied is kept: start the backup again on the same drive to go on.", InfoBarSeverity.Warning);
             _job.RememberRun(RunOutcome.Stopped, "Stopped; start it again on the same drive to go on.");
+            Remember(choice, session.BackupFolder);        // half done: it reopens after a restart
             Show(Done);
         }, "the backup", "backup failed", starting: "Backing up...", failed: _ => Show(Done));
+        TaskbarProgress.Set(this, MoveActivity.Idle);
         PauseButton.IsEnabled = false;
         _control = null;
     }
@@ -343,7 +409,14 @@ public partial class BackupWizard : UserControl
         PauseBar.IsOpen = true;
         PauseButton.Visibility = Visibility.Collapsed;
         ContinueButton.Visibility = Visibility.Visible;
-        _job.Status.Set(PauseBar.Title + ".");
+        _job.Status.Set(PauseBar.Title + ". " + pause.Kind switch
+        {
+            PauseKind.TargetGone => "Plug the same drive back in, then press Continue.",
+            PauseKind.DiskFull => "Free up space on the drive, then press Continue.",
+            _ => "Press Continue to go on.",
+        });
+        TaskbarProgress.Set(this, pause.Kind == PauseKind.Owner ? MoveActivity.Paused : MoveActivity.Blocked, RunBar.IsIndeterminate ? null : RunBar.Value);
+        ContinueButton.Focus();
     }
 
     void Pause_Click(object sender, RoutedEventArgs e)
@@ -360,6 +433,8 @@ public partial class BackupWizard : UserControl
         PauseButton.Visibility = Visibility.Visible;
         PauseButton.IsEnabled = true;
         _job.Status.Set("Continuing...");
+        TaskbarProgress.Set(this, MoveActivity.Running, RunBar.IsIndeterminate ? null : RunBar.Value);
+        PauseButton.Focus();
         _control?.Continue();
     }
 
@@ -383,6 +458,9 @@ public partial class BackupWizard : UserControl
         _job.Status.Set(title + ".");
         _job.Show(title, message, ok ? InfoBarSeverity.Success : InfoBarSeverity.Warning);
         _job.RememberRun(ok ? RunOutcome.Ok : r.Run is null ? RunOutcome.Failed : RunOutcome.Partial, $"{title}. {message}");
+        // A paused or stopped run is half done and reopens after a restart; a finished one (even with problems) is not.
+        if (r.Run is { } run && (run.Pause is not null || run.Cancelled) && _session is { } s) Remember(s.Choice, folder);
+        else Memory.Clear();
         Show(Done);
     }
 }

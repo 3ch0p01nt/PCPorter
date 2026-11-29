@@ -60,6 +60,18 @@ public class SaveDrivesTests
         Assert.Equal(@"E:\ (removable drive, 700 MB free)", new SaveDrive(@"E:\", null, 700L * 1024 * 1024, false, true, false).ToString());
     }
 
+    // Small sizes (a fixture backup, a few settings files) never show as "0 MB" (task 6.5).
+    [Theory]
+    [InlineData(0L, "0 bytes")]
+    [InlineData(1L, "1 byte")]
+    [InlineData(300L, "300 bytes")]
+    [InlineData(1024L, "1 KB")]
+    [InlineData(1025L, "2 KB")]
+    [InlineData(1024L * 1024 - 1, "1024 KB")]
+    [InlineData(1024L * 1024, "1 MB")]
+    [InlineData(5L * 1024 * 1024 + 1, "5 MB")]
+    public void Small_sizes_say_bytes_or_KB(long bytes, string shown) => Assert.Equal(shown, SaveDrive.Size(bytes));
+
     [Fact]
     public void The_live_drive_finder_never_lists_the_system_drive()
     {

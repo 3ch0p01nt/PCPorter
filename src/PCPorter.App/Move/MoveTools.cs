@@ -85,6 +85,9 @@ public sealed class MoveTools
     /// <summary>Where copies of a restore run's pages go, readable by the signed-in user (the run folder is admin-only).</summary>
     public required Func<string> ReadablePagesRoot { get; init; }
     public ICloudSpace Cloud { get; init; } = UnknownCloudSpace.Instance;
+    /// <summary>The wizards' page memory (a half-done run reopens after a restart): %LocalAppData%, or the test mode's folder.</summary>
+    public string MemoryFile { get; init; } = WizardMemory.DefaultFile;
+    public WizardMemory Memory => new(MemoryFile);
 
     /// <summary>The item previews of the review: the restore items and the checklist (preview only).</summary>
     public static IReadOnlyList<IRestorePreview> Previews(IReadOnlyList<IRestoreItem> items) =>

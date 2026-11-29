@@ -28,6 +28,8 @@ public partial class RestoreWizard : UserControl
 {
     const string MemoryKey = "move-restore";
     const int Source = 0, Scan = 1, Pairing = 2, Review = 3, Run = 4, Results = 5;
+    /// <summary>The run's step: from here on a restore is half done while its run is pending (page memory).</summary>
+    public const int RunStep = Run;
     static readonly string[] Titles =
     [
         "Step 1 of 6: the backup",
@@ -39,6 +41,7 @@ public partial class RestoreWizard : UserControl
     ];
 
     readonly JobPage _job;
+    readonly LiveStatus _stepLive;
     readonly StackPanel[] _steps;
     readonly GuidedStepGate _guide = new();
     RestoreSession? _session;
@@ -51,6 +54,7 @@ public partial class RestoreWizard : UserControl
     public RestoreWizard()
     {
         InitializeComponent();
+        _stepLive = new LiveStatus(StepTitle);
         _steps = [StepSource, StepScan, StepPairing, StepReview, StepRun, StepResults];
         _job = new JobPage(MemoryKey, Status, Result, NextButton, CancelButton, NoReport, null, BusyBar,
             busy => { BackButton.IsEnabled = BackToMove.IsEnabled = !busy; StepSource.IsEnabled = StepResults.IsEnabled = UnfinishedPanel.IsEnabled = !busy; });
@@ -97,11 +101,46 @@ public partial class RestoreWizard : UserControl
         }
         Begin(false, source);
         var session = _session = new RestoreSession(Tools, _guide);
+        Memory.Save(new WizardState(WizardState.Restore, Run) { RestoreSource = source.From, SourcePath = source.Path, RunId = runId });
+        Show(Run);
         await _job.RunAsync(ct =>
         {
             session.Open(source.From, source.Path, ct);
             return session.Continue(runId, afterSignIn: true, Hooks(), ct);
         }, ShowResults, Stopped, "the restore", "restore after the sign-in failed", starting: "Finishing the restore after the sign-in...");
+    }
+
+    /// <summary>
+    /// Reopens a restore whose run was still going (or stopped) when PCPorter closed (page memory): its backup is picked
+    /// again; a backup folder is opened at once, which offers Continue it or Undo it for the pending run. The old drive or
+    /// a disk image is only picked: Next reads it again.
+    /// </summary>
+    public async void Resume(WizardState state)
+    {
+        if (_job.Running || state.RestoreSource is not { } from || state.SourcePath is not { } path) return;
+        Begin(false, (from, path));
+        if (from == RestoreFrom.BackupFolder) await OpenBackup();
+        else _job.Status.Set("A restore was not finished when PCPorter closed. Press Next to read the old PC's drive again and continue it.");
+    }
+
+    WizardMemory Memory => Tools.Memory;
+
+    /// <summary>A run is going: if PCPorter closes now, the wizard reopens on it at the next start.</summary>
+    void Remember(int step, string? runId = null)
+    {
+        if (_session is { } s) Memory.Save(new WizardState(WizardState.Restore, step) { RestoreSource = s.From, SourcePath = s.SourcePath, RunId = runId });
+    }
+
+    void Wizard_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (!WizardKeys.IsBack(e) || BackButton.Visibility != Visibility.Visible || !BackButton.IsEnabled) return;
+        e.Handled = true;
+        Back_Click(BackButton, e);
+    }
+
+    void Tree_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (WizardKeys.ToggleSelected(ReviewTree, e)) UpdateTotals();
     }
 
     void Reset()
@@ -122,7 +161,7 @@ public partial class RestoreWizard : UserControl
     {
         _step = step;
         for (int i = 0; i < _steps.Length; i++) _steps[i].Visibility = i == step ? Visibility.Visible : Visibility.Collapsed;
-        StepTitle.Text = Titles[step];
+        _stepLive.SetAfterLayout(Titles[step]);                       // Narrator says which step this is
         BackButton.Visibility = step is Scan or Pairing or Review ? Visibility.Visible : Visibility.Collapsed;
         NextButton.Visibility = step is Run ? Visibility.Collapsed : Visibility.Visible;
         NextButton.Content = step switch { Review => "Restore now", Results => "Finish", _ => "Next" };
@@ -208,6 +247,8 @@ public partial class RestoreWizard : UserControl
     {
         if (_job.Running) return;
         Reset();
+        Memory.Clear();                                   // closed by the owner (a pending run is still offered by the Move page)
+        TaskbarProgress.Set(this, MoveActivity.Idle);
         Closed?.Invoke(this, EventArgs.Empty);
     }
 
@@ -258,6 +299,7 @@ public partial class RestoreWizard : UserControl
         var runId = _unfinished[^1].RunId;
         UnfinishedPanel.Visibility = Visibility.Collapsed;
         Show(Run);
+        Remember(Run, runId);
         await _job.RunAsync(ct => session.Continue(runId, afterSignIn, Hooks(), ct), ShowResults, Stopped, "the restore", "continuing the restore failed",
             starting: "Continuing the restore...");
     }
@@ -269,7 +311,7 @@ public partial class RestoreWizard : UserControl
         await _job.RunAsync(ct => session.Undo(runId, ct), r =>
         {
             ShowUndo(r);
-            if (r.Complete) { UnfinishedPanel.Visibility = Visibility.Collapsed; _unfinished = session.Unfinished(); }
+            if (r.Complete) { UnfinishedPanel.Visibility = Visibility.Collapsed; _unfinished = session.Unfinished(); Memory.Clear(); }
         }, () => _job.Status.Set("Undo stopped; press Undo it again to finish it."), "the undo", "undo failed", starting: "Undoing the restore...");
     }
 
@@ -408,12 +450,15 @@ public partial class RestoreWizard : UserControl
     RestoreHooks Hooks()
     {
         var pause = _pause = new RestorePause();
+        double? lastPercent = null;
         pause.Paused += () => Dispatcher.BeginInvoke(() =>
         {
             PauseBar.IsOpen = true;
             PauseButton.Visibility = Visibility.Collapsed;
             ContinueButton.Visibility = Visibility.Visible;
-            _job.Status.Set("Paused between two steps.");
+            _job.Status.Set("Paused between two steps. Press Continue to go on.");
+            TaskbarProgress.Set(this, MoveActivity.Paused, lastPercent);
+            ContinueButton.Focus();
         });
         Dispatcher.BeginInvoke(() =>
         {
@@ -422,12 +467,18 @@ public partial class RestoreWizard : UserControl
             PauseButton.IsEnabled = true;
             ContinueButton.Visibility = Visibility.Collapsed;
             RunLine.Text = "Getting ready (a restore point comes first)...";
+            TaskbarProgress.Set(this, MoveActivity.Running);
         });
         return new RestoreHooks(pause, AskTurnOnProtection, (done, total, label) => Dispatcher.BeginInvoke(() =>
         {
             RunLine.Text = MoveRules.RestoreLine(done, total, label);
             if (total > 0) { RunBar.IsIndeterminate = false; RunBar.Maximum = total; RunBar.Value = done; }
-            _job.Status.Progress(RunLine.Text);
+            var pct = MoveRules.RestorePercent(done, total);
+            // Narrator hears the milestones, the pauses, the guided steps and the result; the step labels can hold paths.
+            if (pct is { } now && MoveRules.Milestone(lastPercent, now) is { } m) _job.Status.Set($"{m}% of the restore done.");
+            else _job.Status.Show(RunLine.Text);
+            if (pct is not null) lastPercent = pct;
+            TaskbarProgress.Set(this, MoveActivity.Running, pct);
         }));
     }
 
@@ -443,6 +494,7 @@ public partial class RestoreWizard : UserControl
         if (selected.Count == 0) { _job.Show("Nothing is ticked", "Tick what you want to restore.", InfoBarSeverity.Warning); return; }
         Remembered.Pages.Update(MemoryKey, m => m with { Source = PageMemory.OtherDrive, DriveRoot = session.SourcePath });
         Show(Run);
+        Remember(Run);
         RunBar.IsIndeterminate = true;
         await _job.RunAsync(ct => session.Run(selected, Hooks(), ct), ShowResults, Stopped, "the restore", "the restore failed",
             starting: "Restoring...", failed: _ => Show(Results));
@@ -453,6 +505,8 @@ public partial class RestoreWizard : UserControl
         _job.Status.Set("Restore stopped.");
         _job.Show("Stopped", "What is done stays. Open Restore onto this PC again to continue the restore or undo it.", InfoBarSeverity.Warning);
         _job.RememberRun(RunOutcome.Stopped, "Stopped; continue or undo it from Restore onto this PC.");
+        Remember(Results, _session?.LastRun?.RunId);       // the run stays pending: it reopens after a restart
+        TaskbarProgress.Set(this, MoveActivity.Idle);
         Show(Results);
         ResultButtons(null);
     }
@@ -485,6 +539,8 @@ public partial class RestoreWizard : UserControl
         PauseButton.Visibility = Visibility.Visible;
         PauseButton.IsEnabled = true;
         _job.Status.Set("Continuing...");
+        TaskbarProgress.Set(this, MoveActivity.Running, RunBar.IsIndeterminate || RunBar.Maximum <= 0 ? null : 100 * RunBar.Value / RunBar.Maximum);
+        PauseButton.Focus();
         _pause?.Continue();
     }
 
@@ -506,6 +562,9 @@ public partial class RestoreWizard : UserControl
         _job.Status.Set(title + ".");
         _job.Show(title, message, ok ? InfoBarSeverity.Success : InfoBarSeverity.Warning);
         _job.RememberRun(ok ? RunOutcome.Ok : RunOutcome.Partial, $"{title}. {message}");
+        if (r.State == RunState.Pending) Remember(Results, r.RunId);   // stopped, or the last part waits for a sign-in
+        else Memory.Clear();
+        TaskbarProgress.Set(this, MoveActivity.Idle);
         Show(Results);
         ResultButtons(r);
     }
@@ -539,6 +598,7 @@ public partial class RestoreWizard : UserControl
     {
         if (_session is not { } session) return;
         Show(Run);
+        Remember(Run, session.LastRun?.RunId);
         await _job.RunAsync(ct => session.RetryFailed(Hooks(), ct), ShowResults, Stopped, "the restore", "retry failed", starting: "Trying the failed steps again...");
     }
 
@@ -546,6 +606,7 @@ public partial class RestoreWizard : UserControl
     {
         if (_session is not { LastRun: { } run } session) return;
         Show(Run);
+        Remember(Run, run.RunId);
         await _job.RunAsync(ct => session.Continue(run.RunId, afterSignIn: true, Hooks(), ct), ShowResults, Stopped, "the restore", "finishing after the sign-in failed",
             starting: "Finishing what had to wait for the sign-in...");
     }
@@ -560,6 +621,7 @@ public partial class RestoreWizard : UserControl
         await _job.RunAsync(ct => session.Undo(run.RunId, ct), r =>
         {
             ShowUndo(r);
+            if (r.Complete) Memory.Clear();
             if (session.LastRun is { } last) ResultButtons(last);
         }, () => _job.Status.Set("Undo stopped; press Undo again to finish it."), "the undo", "undo failed", starting: "Undoing the restore...");
     }
@@ -607,6 +669,7 @@ public partial class RestoreWizard : UserControl
     {
         if (_session is not { } session || (sender as FrameworkElement)?.DataContext is not MissLine line) return;
         Show(Run);
+        Remember(Run);
         await _job.RunAsync(ct => session.Fix(line.Row.Fix, Hooks(), ct), r => { ShowResults(r); _ = CheckMissing(); }, Stopped, "the fix", "fix failed",
             starting: $"Fixing {line.Row.Label}...");
     }

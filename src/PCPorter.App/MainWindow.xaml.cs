@@ -31,6 +31,9 @@ public partial class MainWindow : FluentWindow
     /// <summary>The page shown first: Home, or Move to my new PC when the sign-in task started PCPorter to finish a restore.</summary>
     public static Type FirstPage { get; set; } = typeof(Views.HomePage);
 
+    /// <summary>Opens Move to my new PC (a restore run handed over by the sign-in task's start).</summary>
+    public void ShowMovePage() => Nav.Navigate(typeof(Views.MovePage));
+
     /// <summary>The title says "administrator" only when PCPorter really runs as administrator.</summary>
     public static string TitleFor(bool elevated) => elevated ? "PCPorter  -  running as administrator" : "PCPorter";
 

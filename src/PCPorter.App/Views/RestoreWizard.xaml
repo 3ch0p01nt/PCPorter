@@ -2,7 +2,8 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
-             xmlns:move="clr-namespace:PCPorter.App.Move">
+             xmlns:move="clr-namespace:PCPorter.App.Move"
+             PreviewKeyDown="Wizard_PreviewKeyDown">
   <StackPanel>
     <ui:Button x:Name="BackToMove" AutomationProperties.AutomationId="RBackToMove" Content="Back to Move to my new PC" Icon="{ui:SymbolIcon ArrowLeft24}" Appearance="Transparent"
                Click="BackToMove_Click" Margin="-8,0,0,8" />
@@ -68,9 +69,11 @@
     <StackPanel x:Name="StepReview" Visibility="Collapsed">
       <TextBlock x:Name="ReviewIntro" TextWrapping="Wrap" Margin="0,0,0,8"
                  Text="This is what the restore would do. The safe choices are ticked; untick what you do not want. Nothing has been written to this PC yet." />
+      <TextBlock TextWrapping="Wrap" Opacity="0.75" FontSize="12" Margin="0,0,0,4"
+                 Text="Arrow keys move through the list; Space ticks or unticks a line." />
       <TextBlock x:Name="ReviewTotals" FontWeight="SemiBold" Margin="0,0,0,6" AutomationProperties.LiveSetting="Polite" />
       <TreeView x:Name="ReviewTree" MaxHeight="460" MinHeight="200" AutomationProperties.Name="What the restore would do"
-                VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling">
+                VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" KeyDown="Tree_KeyDown">
         <TreeView.ItemTemplate>
           <HierarchicalDataTemplate DataType="{x:Type move:ReviewNode}" ItemsSource="{Binding Children}">
             <StackPanel Orientation="Horizontal">

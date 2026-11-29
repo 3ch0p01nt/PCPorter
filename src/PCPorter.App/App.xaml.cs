@@ -81,10 +81,14 @@ public partial class App : Application
             return;
         }
 
-        _singleInstance = SingleInstance.TryClaim(() => Dispatcher.BeginInvoke(BringForward));
+        // The sign-in task's start checks its run first: only a run it may continue is handed to a PCPorter already open.
+        string? why = resume ? ResumeCheck(e.Args[1]) : null;
+        var request = resume && why is null ? ResumeRequest.Of(e.Args[1]) : null;
+        _singleInstance = SingleInstance.TryClaim(r => Dispatcher.BeginInvoke(() => { BringForward(); if (r is not null) TakeResume(r); }),
+            SingleInstance.DefaultName, request, null);
         if (_singleInstance is null)
         {
-            Log.Information("PCPorter is already running: asked it to come forward");
+            Log.Information(request is null ? "PCPorter is already running: asked it to come forward" : "PCPorter is already running: handed restore run {Run} to it", e.Args.ElementAtOrDefault(1));
             Shutdown(0);
             return;
         }
@@ -92,7 +96,8 @@ public partial class App : Application
         CrashHandler.Install(this);
         base.OnStartup(e);
         Log.Information("PCPorter started");
-        if (resume) PrepareResume(e.Args[1]);
+        if (resume) PrepareResume(e.Args[1], why);
+        else if (HalfDoneMove()) PCPorter.App.MainWindow.FirstPage = typeof(Views.MovePage);
         new MainWindow().Show();
         if (AppInfo.IsElevated) _ = Task.Run(CleanUpShadowCopies);
     }
@@ -101,18 +106,57 @@ public partial class App : Application
     /// The sign-in task started PCPorter to finish a restore: only a pending run, and only from the admin-only, hash-checked
     /// copy (hard rule 13). Otherwise the app opens as usual and the owner continues from Move to my new PC.
     /// </summary>
-    static void PrepareResume(string runId)
+    static void PrepareResume(string runId, string? why)
     {
-        string? why;
-        try { why = Move.RestoreSession.ResumeRefusal(Move.MoveTools.Current.Paths(), runId, Environment.ProcessPath, PCPorter.Migration.Restore.AdminOwnership.Instance); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or Microsoft.Data.Sqlite.SqliteException)
-        {
-            why = ex.Message;
-        }
         Views.MovePage.PendingResume = why is null ? runId : null;
         PCPorter.App.MainWindow.FirstPage = typeof(Views.MovePage);
         if (why is null) Log.Information("Started by the sign-in task: finishing restore run {Run}", runId);
         else Log.Warning("Started by the sign-in task, but the restore is not continued by itself: {Why}", why);
+    }
+
+    /// <summary>Why this start may not continue <paramref name="runId"/> by itself; null when it may (see <see cref="Move.RestoreSession.ResumeRefusal"/>).</summary>
+    static string? ResumeCheck(string runId, bool handedOver = false)
+    {
+        try
+        {
+            var paths = Move.MoveTools.Current.Paths();
+            // Handed over by the sign-in task's start, which checked its own EXE: here the admin-only copy's hash is checked again.
+            var exe = handedOver ? Path.Combine(paths.BinFolder, PCPorter.Migration.Restore.SignInTask.ExeName) : Environment.ProcessPath;
+            return Move.RestoreSession.ResumeRefusal(paths, runId, exe, PCPorter.Migration.Restore.AdminOwnership.Instance);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or Microsoft.Data.Sqlite.SqliteException)
+        {
+            return ex.Message;
+        }
+    }
+
+    /// <summary>
+    /// The sign-in task started PCPorter while it was already open (task 6.5): that start handed its run over, and this
+    /// window continues it on the Move page, after checking the run again (anyone signed in can leave a request).
+    /// </summary>
+    void TakeResume(string request)
+    {
+        if (ResumeRequest.RunOf(request) is not { } runId) { Log.Warning("Another start left a request PCPorter does not know; ignored"); return; }
+        if (ResumeCheck(runId, handedOver: true) is { } why) { Log.Warning("Restore run {Run} was handed over, but is not continued by itself: {Why}", runId, why); return; }
+        Log.Information("The sign-in task's start handed over restore run {Run}: finishing it here", runId);
+        (MainWindow as MainWindow)?.ShowMovePage();
+        Views.MovePage.RequestResume(runId);
+    }
+
+    /// <summary>A move wizard was in the middle of a run when PCPorter closed: the Move page opens first and reopens it.</summary>
+    static bool HalfDoneMove()
+    {
+        try
+        {
+            var tools = Move.MoveTools.Current;
+            return Move.WizardMemory.HalfDone(tools.Memory.Load(), PCPorter.Migration.Restore.RestoreRuns.All(tools.Paths()),
+                Views.BackupWizard.RunStep, Views.RestoreWizard.RunStep) is not null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or Microsoft.Data.Sqlite.SqliteException)
+        {
+            Log.Warning(ex, "the move wizard's memory could not be checked at start-up");
+            return false;
+        }
     }
 
     /// <summary>Another start asked: restore and activate the open window.</summary>

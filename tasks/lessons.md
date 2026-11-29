@@ -107,6 +107,21 @@
   a dozen of them only cost turns. Rule: wait with one foreground PowerShell loop (`Start-Sleep` up to ~9 minutes)
   on the run's own result line, and never edit sources while a regression that builds from the tree is running.
 
+## Python heredocs with backslashes: sixth time (2026-11-29, Phase 6)
+- A Python heredoc edit with Windows paths and C# escapes failed again during the wizards' work. Rule unchanged: every
+  edit of text that holds a backslash goes through the Edit tool (new files through Write); scripts only for plain swaps.
+
+## Two wizards on one page share x:Names: their UIA automation IDs must not (2026-11-29, Phase 6)
+- The backup and restore wizards both have StepTitle, NextButton, Status...; WPF uses x:Name as the AutomationId, so
+  the GUI check found the hidden wizard's control. Rule: every control of the restore wizard that the backup wizard
+  also has carries an explicit AutomationProperties.AutomationId starting with "R" (RStepTitle, RNextButton, RStatus);
+  check new controls of either wizard for a clash before using them in gui-check.ps1.
+
+## The GUI check's live-region recorder misses events while it walks a big subtree (2026-11-29, Phase 6)
+- A step title's LiveRegionChanged was "lost" every run: the check walked the selection tree (FindAll on descendants)
+  while the event arrived. Drained first, the same event was there. Rule: drain the recorder before any FindAll over a
+  large part of the window, and raise announcements for a just-shown element after layout (LiveStatus.SetAfterLayout).
+
 ## Phase 5 test harness (2026-11-29)
 - The fixture holds a sparse file of over 4 GB: anything that copies the backup with a plain tool (robocopy) writes it
   in full and timed out under the parallel run. Rule: tests that copy the fixture's backup leave files of 1 GB or more

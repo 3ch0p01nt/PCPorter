@@ -51,6 +51,20 @@ public sealed class ReviewNode : INotifyPropertyChanged
         }
     }
 
+    bool _expanded;
+
+    /// <summary>The line is open (its children shown); the backup's selection tree opens its folders at once.</summary>
+    public bool IsExpanded
+    {
+        get => _expanded;
+        set
+        {
+            if (value == _expanded) return;
+            _expanded = value;
+            PropertyChanged?.Invoke(this, new(nameof(IsExpanded)));
+        }
+    }
+
     /// <summary>The words Narrator reads for the line: label, state and detail.</summary>
     public string SpokenName => Label + (Detail is { Length: > 0 } d ? ". " + d : "");
 
@@ -151,6 +165,18 @@ public sealed class ReviewNode : INotifyPropertyChanged
             .Where(l => l.Entry is not null && !l.Locked && l._checked == true)
             .Select(l => new RestoreAction(l.ItemId!, l.Entry!.Key, l.Entry.Label, l.Entry.Json))
             .ToList();
+
+    /// <summary>Every step that can be ticked and whether it is (the backup's selection tree reads its ticks back).</summary>
+    public static IReadOnlyList<(string ItemId, string Key, bool On)> Ticks(IEnumerable<ReviewNode> roots) =>
+        roots.SelectMany(r => r.Leaves()).Where(l => l.Entry is not null && !l.Locked).Select(l => (l.ItemId!, l.Entry!.Key, l._checked == true)).ToList();
+
+    /// <summary>Space on a line of the tree (the line selected with the arrow keys, not its box): its tick flips.</summary>
+    public bool Toggle()
+    {
+        if (Locked) return false;
+        IsChecked = _checked != true;
+        return true;
+    }
 
     /// <summary>The ticked steps and their size, for the line above the Restore button.</summary>
     public static (int Steps, long Bytes) Totals(IEnumerable<ReviewNode> roots)

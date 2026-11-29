@@ -7,6 +7,9 @@ using PCPorter.Migration.Restore;
 
 namespace PCPorter.App.Move;
 
+/// <summary>What a move wizard's run is doing, for the taskbar button.</summary>
+public enum MoveActivity { Idle, Running, Paused, Blocked }
+
 /// <summary>A restore run kept on this PC and the pairs it used (who it restored, who waits for Finish my move).</summary>
 public sealed record KeptRun(RunInfo Run, IReadOnlyList<PairRecord> Pairs, string? Source);
 
@@ -85,6 +88,40 @@ public static class MoveRules
         if (run.Cancelled) return ("Backup stopped", message + " Start the backup again on the same drive to go on: what is copied is kept.", false);
         if (run.Pause is { } pause) return ("Backup paused", pause.Message + " " + message + " Start the backup again to go on.", false);
         return r.Complete ? ("Backup done", message, true) : ("Backup done, with problems", message, false);
+    }
+
+    /// <summary>
+    /// The progress milestone (25, 50 or 75 percent) passed between two readings, the highest one; null when none was.
+    /// Narrator hears these, not every progress line.
+    /// </summary>
+    public static int? Milestone(double? before, double now)
+    {
+        foreach (var m in Milestones)
+            if (now >= m && (before ?? -1) < m) return m;
+        return null;
+    }
+
+    static readonly int[] Milestones = [75, 50, 25];
+
+    /// <summary>"50% backed up, about 3 minutes left." What Narrator says at a milestone of the backup.</summary>
+    public static string BackupMilestone(int percent, TimeSpan? left) =>
+        $"{percent}% backed up" + (TimeLeft(left) is { } t ? $", {t}" : "") + ".";
+
+    /// <summary>The restore's percent done from its step count; null while the count is unknown.</summary>
+    public static double? RestorePercent(int done, int total) => total > 0 ? Math.Min(100, 100.0 * done / total) : null;
+
+    /// <summary>The taskbar button's progress: nothing when idle, a bar while running (moving when the total is unknown), yellow when paused, red when blocked (an unplugged or full drive).</summary>
+    public static (System.Windows.Shell.TaskbarItemProgressState State, double Value) Taskbar(MoveActivity activity, double? percent)
+    {
+        double value = Math.Clamp((percent ?? 0) / 100, 0, 1);
+        return activity switch
+        {
+            MoveActivity.Idle => (System.Windows.Shell.TaskbarItemProgressState.None, 0),
+            MoveActivity.Paused => (System.Windows.Shell.TaskbarItemProgressState.Paused, value),
+            MoveActivity.Blocked => (System.Windows.Shell.TaskbarItemProgressState.Error, value),
+            _ when percent is null => (System.Windows.Shell.TaskbarItemProgressState.Indeterminate, 0),
+            _ => (System.Windows.Shell.TaskbarItemProgressState.Normal, value),
+        };
     }
 
     /// <summary>The restore's progress line.</summary>

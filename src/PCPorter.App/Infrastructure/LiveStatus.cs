@@ -37,6 +37,24 @@ public sealed partial class LiveStatus(TextBlock target, Func<DateTime>? clock =
         _lastAnnounced = now;
     }
 
+    /// <summary>
+    /// Shows <paramref name="text"/> now and announces it once the layout has run: a line that has just become visible
+    /// (a wizard's new step, a wizard just opened) is not in the UI Automation tree yet, and its event would be lost.
+    /// </summary>
+    public void SetAfterLayout(string text)
+    {
+        target.Text = text;
+        target.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ContextIdle, () =>
+        {
+            if (target.Text != text) return;              // a later step was shown meanwhile: that one is announced
+            Raise();
+            _lastAnnounced = _clock();
+        });
+    }
+
+    /// <summary>Shows <paramref name="text"/> without announcing it (the move wizards announce their progress at milestones).</summary>
+    public void Show(string text) => target.Text = text;
+
     /// <summary>The throttle: no file paths, and not within <see cref="MinGap"/> of the last announcement.</summary>
     public static bool ShouldAnnounce(string text, DateTime now, DateTime? last) =>
         !HoldsPath(text) && (last is not { } l || now - l >= MinGap);

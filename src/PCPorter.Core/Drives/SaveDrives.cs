@@ -122,12 +122,17 @@ public sealed record SaveDrive(string Root, string? Label, long FreeBytes, bool 
         return $"{name} ({kind}, {Size(FreeBytes)} free)";
     }
 
-    /// <summary>A size the way File Explorer shows it: 812 GB, 4.5 GB, 700 MB.</summary>
+    /// <summary>
+    /// A size the way File Explorer shows it: 812 GB, 4.5 GB, 700 MB, 12 KB, 300 bytes. Below a megabyte it says KB
+    /// (rounded up, as Explorer does), so a few small files never show as "0 MB".
+    /// </summary>
     public static string Size(long bytes)
     {
-        const double Gb = 1024d * 1024 * 1024;
+        const double Kb = 1024d, Mb = Kb * 1024, Gb = Mb * 1024;
         if (bytes >= 1024 * Gb) return (bytes / (1024 * Gb)).ToString(bytes >= 10 * 1024 * Gb ? "0" : "0.#", CultureInfo.InvariantCulture) + " TB";
         if (bytes >= Gb) return (bytes / Gb).ToString(bytes >= 10 * Gb ? "0" : "0.#", CultureInfo.InvariantCulture) + " GB";
-        return Math.Max(0, bytes / (1024 * 1024)).ToString(CultureInfo.InvariantCulture) + " MB";
+        if (bytes >= Mb) return ((long)(bytes / Mb)).ToString(CultureInfo.InvariantCulture) + " MB";
+        if (bytes >= Kb) return ((long)Math.Ceiling(bytes / Kb)).ToString(CultureInfo.InvariantCulture) + " KB";
+        return bytes <= 0 ? "0 bytes" : bytes == 1 ? "1 byte" : bytes.ToString(CultureInfo.InvariantCulture) + " bytes";
     }
 }

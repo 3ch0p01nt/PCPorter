@@ -37,17 +37,91 @@ public partial class MovePage : Page
         Restore.Tools = _tools;
         Backup.Closed += (_, _) => ShowEntries();
         Restore.Closed += (_, _) => ShowEntries();
+        ResumeArrived += () => { if (_seen) TakePendingResume(); };
         Loaded += async (_, _) =>
         {
             if (_seen) return;
             _seen = true;
             await RefreshOffers();
-            if (PendingResume is { } runId) { PendingResume = null; OpenRestore(r => r.ResumeAfterSignIn(runId)); }
+            if (PendingResume is not null) TakePendingResume();
+            else await ReopenHalfDone();
         };
     }
 
     /// <summary>Set by the start from the sign-in task (<c>--resume &lt;run&gt;</c>): the Move page opens that run's results.</summary>
     public static string? PendingResume { get; set; }
+
+    static event Action? ResumeArrived;
+
+    /// <summary>
+    /// The sign-in task started PCPorter while this window was open, and that start handed its run over (checked
+    /// already): the restore wizard finishes it now, or once the page is first shown.
+    /// </summary>
+    public static void RequestResume(string runId)
+    {
+        PendingResume = runId;
+        ResumeArrived?.Invoke();
+    }
+
+    void TakePendingResume()
+    {
+        if (PendingResume is not { } runId) return;
+        PendingResume = null;
+        if (Backup.Busy || Restore.Busy)
+        {
+            Announce("You signed in again, so the restore can be finished: wait for what runs now, then choose Continue it below.");
+            _ = RefreshOffers();
+            return;
+        }
+        OpenRestore(r => r.ResumeAfterSignIn(runId));
+    }
+
+    /// <summary>
+    /// Page memory (plan 11): a wizard that was in the middle of a run when PCPorter closed reopens on it. A backup on
+    /// its run step (Continue the backup goes on in the same folder), a restore whose run is still pending (its backup
+    /// is opened again, which offers Continue it or Undo it). Anything else in the memory is forgotten.
+    /// </summary>
+    async Task ReopenHalfDone()
+    {
+        var memory = _tools.Memory;
+        WizardState? state;
+        try
+        {
+            state = await Task.Run(() =>
+            {
+                var saved = memory.Load();
+                if (saved is null) return null;
+                var half = WizardMemory.HalfDone(saved, RestoreRuns.All(_tools.Paths()), BackupWizard.RunStep, RestoreWizard.RunStep);
+                if (half is null) memory.Clear();
+                return half;
+            });
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or Microsoft.Data.Sqlite.SqliteException)
+        {
+            Log.Warning(ex, "the move wizard's memory could not be checked");
+            return;
+        }
+        if (state is null) return;
+        if (state.Wizard == WizardState.Backup)
+        {
+            if (state.From == BackupFrom.ThisPc && !_tools.CanBackUpThisPc)
+            {
+                Announce("A backup of this PC was not finished. Close PCPorter and start it again as administrator to continue it.");
+                return;
+            }
+            Log.Information("Reopening the backup that was not finished when PCPorter closed");
+            Entries.Visibility = Visibility.Collapsed;
+            Restore.Visibility = Visibility.Collapsed;
+            Backup.Visibility = Visibility.Visible;
+            Backup.Resume(state);
+            Scroller.ScrollToTop();
+        }
+        else
+        {
+            Log.Information("Reopening the restore whose run was not finished when PCPorter closed");
+            OpenRestore(r => r.Resume(state));
+        }
+    }
 
     void Announce(string text) => (_status ??= new LiveStatus(EntriesStatus)).Set(text);
 
