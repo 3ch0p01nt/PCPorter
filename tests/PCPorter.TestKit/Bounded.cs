@@ -11,12 +11,18 @@ public static class Bounded
 {
     public const long MB = 1 << 20;
 
+    /// <summary>
+    /// A hang guard, not a speed test: every case takes well under a second alone, but the full level runs the Live
+    /// tests alongside and one case once needed more than 10 s there.
+    /// </summary>
+    public const int HangSeconds = 30;
+
     /// <summary>Runs <paramref name="parse"/>; fails on a timeout or when it allocates more than <paramref name="maxBytes"/>.</summary>
     /// <returns>What it threw; null when it returned.</returns>
-    public static Exception? Run(Action parse, long maxBytes, int seconds = 10) => Measure(parse, maxBytes, seconds).Thrown;
+    public static Exception? Run(Action parse, long maxBytes, int seconds = HangSeconds) => Measure(parse, maxBytes, seconds).Thrown;
 
     /// <summary>Like <see cref="Run"/>, and also returns how many bytes it allocated (for the report of a big input).</summary>
-    public static (Exception? Thrown, long Allocated) Measure(Action parse, long maxBytes, int seconds = 10)
+    public static (Exception? Thrown, long Allocated) Measure(Action parse, long maxBytes, int seconds = HangSeconds)
     {
         Exception? thrown = null;
         long allocated = 0;
