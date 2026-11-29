@@ -106,3 +106,13 @@
 - Monitors on a buffered output file (`Select-Object -Last`) fire nothing until the end and expire every 5 minutes;
   a dozen of them only cost turns. Rule: wait with one foreground PowerShell loop (`Start-Sleep` up to ~9 minutes)
   on the run's own result line, and never edit sources while a regression that builds from the tree is running.
+
+## Phase 5 test harness (2026-11-29)
+- The fixture holds a sparse file of over 4 GB: anything that copies the backup with a plain tool (robocopy) writes it
+  in full and timed out under the parallel run. Rule: tests that copy the fixture's backup leave files of 1 GB or more
+  out (as the fake target does) and keep the big file a smoke step.
+- icacls refuses a SID it cannot name ("No mapping between account names and security IDs"); write ACLs that name the
+  old PC's accounts with .NET (DirectorySecurity + SecurityIdentifier), then `icacls /reset /T` to make children inherit.
+- `__PSLockdownPolicy` as a process variable does not put Windows PowerShell 5.1 in Constrained Language Mode (only the
+  machine-wide one does, which we never set): set `$ExecutionContext.SessionState.LanguageMode` in the child session,
+  and prove it (a .NET call fails, the script prints its mode).
