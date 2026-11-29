@@ -130,6 +130,102 @@ public sealed class AccessibilityRestore() : RegistryGroupRestore(WindowsSetting
     }
 }
 
+/// <summary>
+/// Environment variables (task 4.4f, plan 7.4): merged, never overwritten. A variable this PC does not have is added;
+/// one it has with another value keeps this PC's (noted); PATH gets the old PC's folders it lacks appended at the
+/// end, nothing removed or reordered. Every variable is judged again here (<see cref="EnvironmentGroup.Decide"/>), so
+/// a tampered backup cannot bring a logon script, a code-loading variable or one of Windows' own. The user's go to
+/// their hive, the PC's to Session Manager\Environment (an allowlisted machine key).
+/// </summary>
+public sealed class EnvironmentRestore : ISettingsRestore
+{
+    public const string UserKey = "Environment", MachineKey = @"SYSTEM\CurrentControlSet\Control\Session Manager\Environment";
+
+    public string GroupId => EnvironmentGroup.GroupId;
+
+    public UndoRecord? Restore(SettingsRestoreContext context, CancellationToken ct)
+    {
+        var payload = ItemJson.Read<EnvironmentPayload>(context.Json);
+        var (root, key, variables) = context.User is { } name
+            ? (RegistryRoot.User, UserKey, (payload.Users.FirstOrDefault(u => u.User == name) ?? throw new InvalidDataException("The backup does not hold this user's variables.")).Variables)
+            : (RegistryRoot.Machine, MachineKey, payload.Machine);
+        int added = 0, kept = 0;
+        foreach (var v in variables)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (v.Value is null) { context.Notes.Add($"{v.Name} looked like a password or key and was not kept: set it again by hand."); continue; }
+            var judged = EnvironmentGroup.Decide(v.Name, v.Type, v.Value);
+            if (!judged.Restore || v.Type is not (RegType.String or RegType.ExpandString)) continue;
+            var current = context.Target.GetValue(root, key, v.Name);
+            var now = current is null ? null : RegValueDecoder.AsString((current.Type, current.Data));
+            if (judged.PathEntries is { } entries)
+            {
+                var have = (now ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+                var missing = entries.Where(e => !have.Any(h => SameFolder(h, e))).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                if (missing.Count == 0) continue;
+                var merged = string.Join(';', have.Concat(missing));
+                context.Target.SetValue(root, key, v.Name, new TargetValue(current?.Type ?? RegType.ExpandString, RegValueDecoder.EncodeString(merged)));
+                context.Notes.Add($"{missing.Count} folder(s) of the old PC added at the end of {v.Name}.");
+                added++;
+            }
+            else if (now is null)
+            {
+                context.Target.SetValue(root, key, v.Name, new TargetValue(v.Type, RegValueDecoder.EncodeString(v.Value)));
+                added++;
+            }
+            else if (!string.Equals(now, v.Value, StringComparison.Ordinal))
+            {
+                context.Notes.Add($"{v.Name} is set differently on this PC; this PC's value is kept (the old one was \"{v.Value}\").");
+                kept++;
+            }
+        }
+        context.Notes.Insert(0, $"{added} variable(s) added or extended, {kept} kept as they are. Programs started after you sign in again see them.");
+        return null;
+    }
+
+    public void Undo(RestoreContext context, SettingsRestoreTools tools, UndoRecord undo, CancellationToken ct) { }
+
+    static bool SameFolder(string a, string b) => string.Equals(a.TrimEnd('\\'), b.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
+}
+
+/// <summary>
+/// The user's own fonts (task 4.4f): each kept font file (its header checked again) into the paired profile's
+/// %LocalAppData%\Microsoft\Windows\Fonts, registered for that user in their Fonts key. Fonts that were not kept are
+/// noted. Windows loads them at sign-in.
+/// </summary>
+public sealed class FontsRestore : ISettingsRestore
+{
+    public const string FontsKey = @"Software\Microsoft\Windows NT\CurrentVersion\Fonts", FontsFolder = @"AppData\Local\Microsoft\Windows\Fonts";
+
+    public string GroupId => FontsGroup.GroupId;
+
+    public UndoRecord? Restore(SettingsRestoreContext context, CancellationToken ct)
+    {
+        var payload = ItemJson.Read<FontsPayload>(context.Json);
+        var user = payload.Users.FirstOrDefault(u => u.User == context.User) ?? throw new InvalidDataException("The backup does not hold this user's fonts.");
+        int n = 0;
+        foreach (var font in user.Fonts)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (font.Kept is not { } file) { context.Notes.Add($"{font.Name}: {font.Skipped ?? "not kept"}"); continue; }
+            var fileName = Path.GetFileName(font.File);
+            var ext = Path.GetExtension(fileName).ToLowerInvariant();
+            if (fileName.Length == 0 || ext is not (".ttf" or ".otf" or ".ttc") || font.Name.Length == 0 || font.Name.Any(char.IsControl))
+            {
+                context.Notes.Add($"{font.Name} is not a font PCPorter restores.");
+                continue;
+            }
+            if (SettingsWrite.File(context, file, FontsFolder + "\\" + fileName, b => FontsGroup.IsFont(ext, b)) is not { } path) continue;
+            context.Target.SetValue(RegistryRoot.User, FontsKey, font.Name, TargetValue.String(path));
+            n++;
+        }
+        context.Notes.Insert(0, $"{n} font(s) installed for you; they show in apps after you sign in again.");
+        return null;
+    }
+
+    public void Undo(RestoreContext context, SettingsRestoreTools tools, UndoRecord undo, CancellationToken ct) { }
+}
+
 /// <summary>The groups whose restore is built, by id (the rest are restored in later steps or are checklist only).</summary>
 public static class SettingsRestores
 {
@@ -140,5 +236,7 @@ public static class SettingsRestores
         new InputRestore(),
         new RegionRestore(),
         new AccessibilityRestore(),
+        new EnvironmentRestore(),
+        new FontsRestore(),
     }.ToDictionary(r => r.GroupId, StringComparer.Ordinal);
 }
