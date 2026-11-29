@@ -121,11 +121,12 @@ public sealed class RealTargetSystem : ITargetSystem, IDisposable
         if (_fileRoot is null) throw new InvalidOperationException("Only the redirected test target can be snapshotted.");
         var lines = new List<string>();
         var options = new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint };
-        foreach (var f in Directory.EnumerateFiles(_fileRoot, "*", options))
+        var top = LongPath.Prefix(_fileRoot);                        // \\?\: names with a trailing space or dot (restored from an NTFS old PC) are listed and read as they are
+        foreach (var f in Directory.EnumerateFiles(top, "*", options))
             using (var s = File.OpenRead(f))
-                lines.Add($"file {Path.GetRelativePath(_fileRoot, f).ToLowerInvariant()} {Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(s))}");
-        foreach (var d in Directory.EnumerateDirectories(_fileRoot, "*", options))
-            lines.Add($"folder {Path.GetRelativePath(_fileRoot, d).ToLowerInvariant()}");
+                lines.Add($"file {f[(top.Length + 1)..].ToLowerInvariant()} {Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(s))}");
+        foreach (var d in Directory.EnumerateDirectories(top, "*", options))
+            lines.Add($"folder {d[(top.Length + 1)..].ToLowerInvariant()}");
         for (int i = 0; i < _roots.Length; i++)
         {
             var root = RegistryKey.FromHandle(_roots[i], RegistryView.Registry64);           // not disposed: the handle stays ours
