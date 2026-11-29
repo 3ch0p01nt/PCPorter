@@ -766,7 +766,42 @@ function Invoke-MoveSection {
         $refused = Wait-Until { (Text-Of 'EntriesStatus') -like '*never backs up this PC*' } 5
         Check 'M.4' 'Back up this PC is refused in test mode (it would read this PC)' ([bool]$refused -and (Present 'BackUpDrive')) "status '$(Text-Of 'EntriesStatus')'"
 
-        Skip 'B.1' 'The backup and restore wizards' 'tasks 6.2 and 6.3'
+        # 6.2 The backup wizard ------------------------------------------------------------------------------------------
+        Invoke-Id 'BackUpDrive'
+        $s1 = Wait-StepLike 'StepTitle' 'Step 1 of 6*' 10
+        $drive = Wait-Until { Get-ComboText (El 'DriveList' 1) } 20
+        Check 'B.1' 'Backup step 1: the fake old drive is found and picked' ($s1 -and "$drive" -like '*Test old PC*') "step 1=$s1; drive '$drive'"
+        Set-Value 'OutFolder' $usb.FullName
+        Invoke-Id 'NextButton'
+        $s2 = Wait-StepLike 'StepTitle' 'Step 2 of 6*' 30
+        $summary = Text-Of 'CheckSummary'
+        Check 'B.2' 'Backup step 2: the pre-flight check passes' ($s2 -and ($summary -like '*can go ahead*' -or $summary -like 'Everything is ready*')) "step 2=$s2; '$summary'"
+        Invoke-Id 'NextButton'
+        $s3 = Wait-StepLike 'StepTitle' 'Step 3 of 6*' 120
+        $preview = Text-Of 'PreviewSummary'
+        Check 'B.3' 'Backup step 3: the move plan preview shows files, users, time and whether it fits (nothing copied yet)' ($s3 -and $preview -like '*of files from*user*' -and $preview -like '*fits*' -and -not (Test-Path (Join-Path $usb 'PCPorter'))) "step 3=$s3; '$preview'"
+        Invoke-Id 'NextButton'
+        $s4 = Wait-StepLike 'StepTitle' 'Step 4 of 6*' 10
+        Check 'B.4' 'Backup step 4: before you back up, with the Secrets choice and the check afterwards' ($s4 -and (Present 'Keep-secrets') -and (Present 'VerifyFull')) "step 4=$s4; secrets box=$(Present 'Keep-secrets')"
+        Invoke-Id 'NextButton'
+        $s5 = Wait-StepLike 'StepTitle' 'Step 5 of 6*' 10
+        $line = Wait-Until { $t = Text-Of 'RunLine'; if ($t -and $t -ne 'Starting...') { $t } } 30
+        $s6 = Wait-StepLike 'StepTitle' 'Step 6 of 6*' 300
+        $status = Text-Of 'Status'
+        Check 'B.5' 'Backup steps 5-6: the run shows its progress, then the result' ($s5 -and $line -and $s6 -and $status -like 'Backup done*') "run step=$s5; a progress line=$([bool]$line); done=$s6; status '$status'"
+        $case = @(Get-ChildItem -LiteralPath (Join-Path $usb 'PCPorter') -Directory -ErrorAction SilentlyContinue | Select-Object -First 1)
+        $html = if ($case) { Join-Path $case[0].FullName 'Backup.html' } else { '' }
+        $page = if ($html -and (Test-Path -LiteralPath $html)) { Get-Content -LiteralPath $html -Raw } else { '' }
+        Check 'B.6' 'Backup result: Open Backup.html and the checklist; Backup.html written in the new case folder' ((Present 'OpenReport') -and (Present 'OpenChecklist') -and $page.Length -gt 0) "buttons report=$(Present 'OpenReport') checklist=$(Present 'OpenChecklist') (not pressed: they open a browser); page written=$($page.Length -gt 0)"
+        # The export plants Users\bob\Downloads\setup.exe (an MZ file) on the fake drive: it is kept out, and listed by the old PC's path.
+        $oldRoot = [System.Net.WebUtility]::HtmlEncode((Join-Path $mf 'oldpc'))
+        $oldShown = $page.Contains('C:\Users\bob\Downloads\setup.exe')
+        $driveShown = $page.Contains($oldRoot + '\Users')
+        Check 'B.7' "Backup.html lists kept-out files by the old PC's path (C:\Users\...), not the plugged-in drive's" ($oldShown -and -not $driveShown) "old PC's path shown=$oldShown; the fake drive's path shown=$driveShown"
+        Invoke-Id 'NextButton'      # Finish
+        Check 'B.8' 'Finish returns to the Move page' (Present 'RestoreHere' 5) ''
+
+        Skip 'R.1' 'The restore wizard' 'task 6.3'
     }
     finally {
         if ($script:App) { Stop-App | Out-Null }

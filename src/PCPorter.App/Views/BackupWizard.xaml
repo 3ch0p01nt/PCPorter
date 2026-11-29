@@ -1,9 +1,120 @@
 <UserControl x:Class="PCPorter.App.Views.BackupWizard"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             xmlns:local="clr-namespace:PCPorter.App.Views">
   <StackPanel>
-    <TextBlock Text="Back up" FontSize="28" FontWeight="SemiBold" />
-    <TextBlock Text="The backup wizard comes with task 6.2." Margin="0,8,0,8" />
-    <Button x:Name="BackToMove" Content="Back to Move to my new PC" Click="BackToMove_Click" HorizontalAlignment="Left" />
+    <ui:Button x:Name="BackToMove" Content="Back to Move to my new PC" Icon="{ui:SymbolIcon ArrowLeft24}" Appearance="Transparent"
+               Click="BackToMove_Click" Margin="-8,0,0,8" />
+    <TextBlock x:Name="WizardTitle" Text="Back up" FontSize="28" FontWeight="SemiBold" />
+    <TextBlock x:Name="StepTitle" FontSize="16" FontWeight="SemiBold" Margin="0,4,0,12" AutomationProperties.LiveSetting="Polite" />
+
+    <!-- 1. What and where -->
+    <StackPanel x:Name="StepSource">
+      <StackPanel x:Name="ThisPcPanel">
+        <TextBlock Text="What to back up" FontWeight="SemiBold" />
+        <TextBlock x:Name="ThisPcText" TextWrapping="Wrap" Opacity="0.8" Margin="0,4,0,12" />
+      </StackPanel>
+      <StackPanel x:Name="OtherDrivePanel">
+        <TextBlock Text="What to back up" FontWeight="SemiBold" />
+        <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+          <RadioButton x:Name="FromDrive" GroupName="BackupFrom" IsChecked="True" Content="The old PC's drive:" VerticalAlignment="Center" />
+          <ComboBox x:Name="DriveList" Margin="8,0,0,0" MinWidth="260" AutomationProperties.Name="The old PC's drive"
+                    IsEnabled="{Binding IsChecked, ElementName=FromDrive}" SelectionChanged="DriveList_SelectionChanged" />
+          <ui:Button Margin="8,0,0,0" Content="Refresh" Click="RefreshDrives_Click" AutomationProperties.Name="Look again for the old PC's drive" />
+        </StackPanel>
+        <TextBlock x:Name="DriveHint" TextWrapping="Wrap" Opacity="0.75" FontSize="12" Margin="0,4,0,6" />
+        <StackPanel Orientation="Horizontal" Margin="0,4,0,12">
+          <RadioButton x:Name="FromImage" GroupName="BackupFrom" Content="A disk image of it:" VerticalAlignment="Center" />
+          <ui:TextBox x:Name="ImagePath" Margin="8,0,0,0" MinWidth="320" IsEnabled="{Binding IsChecked, ElementName=FromImage}"
+                      PlaceholderText="A .vhd or .vhdx file, or a Windows Backup folder" AutomationProperties.Name="The disk image" />
+          <ui:Button Margin="8,0,0,0" Content="Browse..." Click="BrowseImage_Click" IsEnabled="{Binding IsChecked, ElementName=FromImage}"
+                     AutomationProperties.Name="Browse for the disk image" />
+        </StackPanel>
+      </StackPanel>
+      <local:SaveFolderPicker x:Name="SaveFolder" What="backup" />
+      <TextBlock TextWrapping="Wrap" Opacity="0.75" FontSize="12" Margin="0,2,0,0"
+                 Text="Pick the USB drive (a backup made there before is topped up: only what changed is copied). NTFS or exFAT; FAT32 cannot hold a backup." />
+    </StackPanel>
+
+    <!-- 2. Pre-flight -->
+    <StackPanel x:Name="StepCheck" Visibility="Collapsed">
+      <TextBlock x:Name="CheckSummary" TextWrapping="Wrap" Margin="0,0,0,8" />
+      <ItemsControl x:Name="Findings" AutomationProperties.Name="What the check found">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate>
+            <DockPanel Margin="0,0,0,6">
+              <TextBlock DockPanel.Dock="Left" Width="90" FontWeight="SemiBold" Text="{Binding Level}" />
+              <TextBlock Text="{Binding Message}" TextWrapping="Wrap" />
+            </DockPanel>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <CheckBox x:Name="AcceptUnclean" Visibility="Collapsed" Margin="0,6,0,0" Content="Back up anyway (the old PC does not start)"
+                Checked="AcceptUnclean_Changed" Unchecked="AcceptUnclean_Changed" />
+    </StackPanel>
+
+    <!-- 3. Move plan preview -->
+    <StackPanel x:Name="StepPreview" Visibility="Collapsed">
+      <TextBlock x:Name="PreviewSummary" TextWrapping="Wrap" FontWeight="SemiBold" />
+      <TextBlock Text="Users" FontWeight="SemiBold" Margin="0,12,0,4" />
+      <ItemsControl x:Name="PreviewUsers" AutomationProperties.Name="Users whose files move" />
+      <TextBlock x:Name="PreviewApps" TextWrapping="Wrap" Margin="0,12,0,0" />
+      <TextBlock Text="Left out, and why" FontWeight="SemiBold" Margin="0,12,0,4" />
+      <ItemsControl x:Name="PreviewSkipped" AutomationProperties.Name="What is left out, and why" />
+      <TextBlock x:Name="PreviewDisks" TextWrapping="Wrap" Margin="0,12,0,0" />
+      <ItemsControl x:Name="PreviewNotes" Margin="0,8,0,0" AutomationProperties.Name="Notes about the backup" />
+    </StackPanel>
+
+    <!-- 4. Before you back up -->
+    <StackPanel x:Name="StepBefore" Visibility="Collapsed">
+      <TextBlock TextWrapping="Wrap" Margin="0,0,0,8"
+                 Text="A few things are easier now, while the old PC still works. Each one can be skipped." />
+      <TextBlock x:Name="BeforeList" TextWrapping="Wrap" Margin="0,0,0,12" />
+      <TextBox x:Name="PasswordPages" IsReadOnly="True" BorderThickness="0" Background="Transparent" TextWrapping="Wrap" Margin="0,0,0,12"
+               AutomationProperties.Name="The browsers' password export pages"
+               Text="Edge: edge://password-manager/settings    Chrome: chrome://password-manager/settings    Firefox: about:logins" />
+      <TextBlock Text="Also back up" FontWeight="SemiBold" Margin="0,4,0,4" />
+      <StackPanel x:Name="Categories" />
+      <TextBlock x:Name="SecretsWarning" Visibility="Collapsed" TextWrapping="Wrap" Margin="0,4,0,0"
+                 Foreground="{DynamicResource SystemFillColorCautionBrush}" />
+      <CheckBox x:Name="VerifyFull" IsChecked="True" Margin="0,12,0,0"
+                Content="Check every copied file against the old PC's file afterwards (recommended; takes longer)" />
+    </StackPanel>
+
+    <!-- 5. Run -->
+    <StackPanel x:Name="StepRun" Visibility="Collapsed">
+      <ProgressBar x:Name="RunBar" Height="6" Minimum="0" Maximum="100" Margin="0,4,0,8" AutomationProperties.Name="Backup progress" />
+      <TextBlock x:Name="RunLine" TextWrapping="Wrap" />
+      <TextBlock x:Name="RunAwake" TextWrapping="Wrap" Opacity="0.7" FontSize="12" Margin="0,4,0,0"
+                 Text="The PC does not go to sleep while the backup runs (the screen may turn off)." />
+      <ui:InfoBar x:Name="PauseBar" Margin="0,8,0,0" IsOpen="False" IsClosable="False" Severity="Warning" Title="Paused" />
+      <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+        <ui:Button x:Name="PauseButton" Content="Pause" Icon="{ui:SymbolIcon Pause24}" Click="Pause_Click" IsEnabled="False" />
+        <ui:Button x:Name="ContinueButton" Margin="8,0,0,0" Content="Continue" Icon="{ui:SymbolIcon Play24}" Click="Continue_Click" Visibility="Collapsed" />
+      </StackPanel>
+    </StackPanel>
+
+    <!-- 6. Result -->
+    <StackPanel x:Name="StepResult" Visibility="Collapsed">
+      <ItemsControl x:Name="ResultLines" AutomationProperties.Name="What needs attention" />
+      <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+        <ui:Button x:Name="OpenChecklist" Content="Open the checklist" Icon="{ui:SymbolIcon DocumentCheckmark24}" Click="OpenChecklist_Click" Visibility="Collapsed" />
+      </StackPanel>
+      <TextBlock TextWrapping="Wrap" Opacity="0.75" Margin="0,8,0,0"
+                 Text="On the new PC: start PCPorter, choose Move to my new PC, then Restore onto this PC. HOW-TO-RESTORE.txt in the backup folder says how to do it by hand." />
+    </StackPanel>
+
+    <!-- Status, result and the buttons every step shares -->
+    <TextBlock x:Name="Status" TextWrapping="Wrap" Margin="0,16,0,0" FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite" />
+    <ProgressBar x:Name="BusyBar" IsIndeterminate="True" Height="4" Margin="0,6,0,0" Visibility="Collapsed" />
+    <ui:InfoBar x:Name="Result" Margin="0,8,0,0" IsOpen="False" IsClosable="False" />
+    <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+      <ui:Button x:Name="BackButton" Content="Back" Icon="{ui:SymbolIcon ArrowLeft24}" Click="Back_Click" />
+      <ui:Button x:Name="NextButton" Margin="8,0,0,0" Appearance="Primary" Content="Next" Icon="{ui:SymbolIcon ArrowRight24}" Click="Next_Click" />
+      <ui:Button x:Name="CancelButton" Margin="8,0,0,0" Content="Cancel" IsEnabled="False" Click="Cancel_Click" />
+      <ui:Button x:Name="OpenReport" Margin="8,0,0,0" Content="Open Backup.html" Icon="{ui:SymbolIcon Open24}" Visibility="Collapsed" Click="OpenReport_Click" />
+      <ui:Button x:Name="OpenFolder" Margin="8,0,0,0" Content="Open the backup folder" Icon="{ui:SymbolIcon FolderOpen24}" Visibility="Collapsed" Click="OpenFolder_Click" />
+    </StackPanel>
   </StackPanel>
 </UserControl>
