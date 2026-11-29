@@ -30,6 +30,25 @@ public static class CallerOps
 
     /// <inheritdoc cref="SetWallpaper"/>
     public static CallerOperation SetLockScreen(string path) => new(LockScreen, [TargetRules.CheckFile(path)]);
+
+    /// <summary>A connection to a shared printer (AddPrinterConnection): per user, for the caller.</summary>
+    public const string PrinterAdd = "add-printer", PrinterRemove = "remove-printer";
+
+    /// <exception cref="ArgumentException">Not \\server\printer.</exception>
+    public static CallerOperation AddPrinter(string name) => new(PrinterAdd, [PrinterName(name)]);
+
+    /// <inheritdoc cref="AddPrinter"/>
+    public static CallerOperation RemovePrinter(string name) => new(PrinterRemove, [PrinterName(name)]);
+
+    /// <summary>\\server\printer: two plain names, nothing that climbs, no control characters.</summary>
+    public static string PrinterName(string name)
+    {
+        var parts = name.StartsWith(@"\\", StringComparison.Ordinal) ? name[2..].Split('\\') : [];
+        if (parts is not [{ Length: > 0 } server, { Length: > 0 } printer] || name.Length > 260 || name.Any(char.IsControl)
+            || server.Any(c => c is '/' or ':' or '"' or '*' or '?' or '<' or '>' or '|') || printer is "." or ".." || server is "." or "..")
+            throw new ArgumentException($"\"{name}\" is not a shared printer name (\\\\server\\printer).", nameof(name));
+        return name;
+    }
 }
 
 /// <summary>A caller operation Windows refused; its message is for the owner.</summary>
@@ -77,10 +96,28 @@ public sealed class CallerOperationRunner
                     throw new CallerOperationFailedException($"Windows did not take the lock screen picture: {e.Message}");
                 }
                 break;
+            case CallerOps.PrinterAdd when op.Args is [var printer]:
+                if (!AddPrinterConnection(CallerOps.PrinterName(printer)))
+                    throw new CallerOperationFailedException($"Windows did not add the printer {printer} (error {System.Runtime.InteropServices.Marshal.GetLastPInvokeError()}); add it in Settings > Printers.");
+                break;
+            case CallerOps.PrinterRemove when op.Args is [var printer]:
+                if (!DeletePrinterConnection(CallerOps.PrinterName(printer)) && System.Runtime.InteropServices.Marshal.GetLastPInvokeError() is not (1801 or 2))      // already gone
+                    throw new CallerOperationFailedException($"Windows did not remove the printer {printer}.");
+                break;
             default:
                 throw new CallerOperationFailedException($"\"{op.Name}\" is not an operation PCPorter carries out.");
         }
     }
+
+    [System.Runtime.InteropServices.DllImport("winspool.drv", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true, EntryPoint = "AddPrinterConnectionW")]
+    [System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    static extern bool AddPrinterConnection(string name);
+
+    [System.Runtime.InteropServices.DllImport("winspool.drv", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true, EntryPoint = "DeletePrinterConnectionW")]
+    [System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    static extern bool DeletePrinterConnection(string name);
 
     [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true, EntryPoint = "SystemParametersInfoW")]
     [System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]

@@ -411,6 +411,112 @@ public sealed class StartupRestore : ISettingsRestore
     }
 }
 
+/// <summary>
+/// Network drives, printers and the hosts file (task 4.5; Wi-Fi and VPN connections come from the secrets item).
+/// Mapped drives of the old user paired with the signed-in account go into that user's hive (HKEY_USERS\&lt;SID&gt;\Network,
+/// no password: Windows asks at the first connection), so they are right whichever account runs PCPorter; a letter
+/// in use is left alone. Network printers are added for the caller (an ActsAsCaller operation): only when PCPorter
+/// runs as the signed-in user, else Finish my move; local printers are a checklist line. The hosts file is merged:
+/// entries this PC lacks are appended (flagged ones never, checked again here); undo puts the file back.
+/// </summary>
+public sealed partial class NetworkRestore : ISettingsRestore
+{
+    public string GroupId => NetworkGroup.GroupId;
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"^[A-Za-z0-9]([A-Za-z0-9._-]{0,252})$", System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
+    private static partial System.Text.RegularExpressions.Regex HostName();
+
+    public UndoRecord? Restore(SettingsRestoreContext context, CancellationToken ct)
+    {
+        var payload = ItemJson.Read<NetworkPayload>(context.Json);
+        var paired = context.Restore.Pairs.FirstOrDefault(p => p.Mode == PairMode.Pair)?.Old.Name;
+        bool Mine(string? user) => user is null || string.Equals(user, paired, StringComparison.OrdinalIgnoreCase);
+
+        foreach (var d in payload.Drives)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (!Mine(d.User)) { context.Notes.Add($"Drive {d.Letter}: ({d.RemotePath}) of {d.User}: mapped by Finish my move."); continue; }
+            Drive(context, d);
+        }
+
+        var added = new List<string>();
+        foreach (var p in payload.Printers)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (!p.Network) { context.Notes.Add($"Printer \"{p.Name}\" was connected to the old PC itself: add it here in Settings > Bluetooth & devices > Printers (its maker's driver may be needed)."); continue; }
+            if (!Mine(p.User)) { context.Notes.Add($"Printer {p.Name} of {p.User}: added by Finish my move."); continue; }
+            CallerOperation op;
+            try { op = CallerOps.AddPrinter(p.Name); }
+            catch (ArgumentException) { context.Notes.Add($"\"{p.Name}\" is not a network printer name PCPorter adds."); continue; }
+            if (!context.Target.CallerIsUser) { context.Notes.Add($"Printer {p.Name}: added when you sign in and open PCPorter (Finish my move); PCPorter runs as another account now."); continue; }
+            context.Target.ActAsCaller(op);
+            added.Add(p.Name);
+        }
+        if (payload.Vpn.Count > 0) context.Notes.Add($"{payload.Vpn.Count} VPN connection(s) come back with the secrets (their passwords are entered again).");
+
+        Hosts(context, payload.Hosts, ct);
+        return added.Count == 0 ? null : new UndoRecord("", "printers", ItemJson.Write(added));
+    }
+
+    public void Undo(RestoreContext context, SettingsRestoreTools tools, UndoRecord undo, CancellationToken ct)
+    {
+        foreach (var name in ItemJson.Read<List<string>>(undo.Json)) context.Target.ActAsCaller(CallerOps.RemovePrinter(name));
+    }
+
+    static void Drive(SettingsRestoreContext context, MappedDrive d)
+    {
+        if (d.Letter.Length != 1 || !char.IsAsciiLetter(d.Letter[0]) || !d.RemotePath.StartsWith(@"\\", StringComparison.Ordinal) || d.RemotePath.Length > 260 || d.RemotePath.Any(char.IsControl))
+        {
+            context.Notes.Add($"Drive {d.Letter}: ({d.RemotePath}) is not a network drive PCPorter maps.");
+            return;
+        }
+        var key = @"Network\" + d.Letter.ToUpperInvariant();
+        if (context.Target.KeyExists(RegistryRoot.User, key) || context.Target.DriveExists(d.Letter[0]))
+        {
+            context.Notes.Add($"Drive {d.Letter}: is already used on this PC; {d.RemotePath} was not mapped (map it to another letter in File Explorer).");
+            return;
+        }
+        context.Target.SetValue(RegistryRoot.User, key, "RemotePath", TargetValue.String(d.RemotePath));
+        context.Target.SetValue(RegistryRoot.User, key, "UserName", TargetValue.String(d.UserName ?? ""));
+        context.Target.SetValue(RegistryRoot.User, key, "ProviderName", TargetValue.String("Microsoft Windows Network"));
+        context.Target.SetValue(RegistryRoot.User, key, "ProviderType", TargetValue.DWord(0x20000));
+        context.Target.SetValue(RegistryRoot.User, key, "ConnectionType", TargetValue.DWord(1));
+        context.Target.SetValue(RegistryRoot.User, key, "DeferFlags", TargetValue.DWord(4));
+        context.Notes.Add($"Drive {d.Letter}: is mapped to {d.RemotePath} again; it connects when you sign in (enter its password if Windows asks).");
+    }
+
+    /// <summary>The hosts file (under the new PC's SystemRoot) with the old PC's entries it lacks appended.</summary>
+    static void Hosts(SettingsRestoreContext context, IReadOnlyList<HostsEntry> entries, CancellationToken ct)
+    {
+        var root = context.Target.GetValue(RegistryRoot.Machine, @"SOFTWARE\Microsoft\Windows NT\CurrentVersion", "SystemRoot") is { } v
+            && RegValueDecoder.AsString((v.Type, v.Data)) is { Length: > 3 } r ? r.TrimEnd('\\') : @"C:\Windows";
+        var path = TargetRules.CheckFile(root + @"\System32\drivers\etc\hosts");
+        string current = "";
+        if (context.Target.FileExists(path))
+            using (var s = context.Target.OpenRead(path))
+            using (var reader = new StreamReader(s, System.Text.Encoding.UTF8, detectEncodingFromByteOrderMarks: true))
+                current = reader.ReadToEnd();
+        var have = NetworkGroup.ParseHosts(current).Select(Line).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var lines = new List<string>();
+        foreach (var e in entries)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (e.Flagged) { context.Notes.Add($"hosts: {e.Address} {string.Join(' ', e.Names)} was not carried over ({e.Reason})"); continue; }
+            if (!System.Net.IPAddress.TryParse(e.Address, out _) || e.Names.Count == 0 || !e.Names.All(n => HostName().IsMatch(n))) continue;
+            var line = Line(e);
+            if (NetworkGroup.ParseHosts(line) is not [{ Flagged: false }]) continue;                       // judged again: a tampered payload
+            if (have.Add(line)) lines.Add(line);
+        }
+        if (lines.Count == 0) return;
+        var text = current.Length == 0 || current.EndsWith('\n') ? current : current + "\r\n";
+        text += "\r\n# Added by PCPorter from the old PC\r\n" + string.Join("\r\n", lines) + "\r\n";
+        context.Target.WriteFile(path, new MemoryStream(System.Text.Encoding.UTF8.GetBytes(text)));
+        context.Notes.Add($"{lines.Count} line(s) of the old PC's hosts file added.");
+    }
+
+    static string Line(HostsEntry e) => e.Address + " " + string.Join(' ', e.Names);
+}
+
 /// <summary>The groups whose restore is built, by id (the rest are restored in later steps or are checklist only).</summary>
 public static class SettingsRestores
 {
@@ -426,5 +532,6 @@ public static class SettingsRestores
         new PowerRestore(),
         new SoundRestore(),
         new StartupRestore(),
+        new NetworkRestore(),
     }.ToDictionary(r => r.GroupId, StringComparer.Ordinal);
 }

@@ -5,7 +5,9 @@ using PCPorter.Collectors;
 using PCPorter.Collectors.Sources;
 using PCPorter.Migration.Backup;
 using PCPorter.Migration.Files;
+using PCPorter.Migration.Restore;
 using PCPorter.Migration.Settings;
+using PCPorter.Migration.Target;
 
 namespace PCPorter.Migration.Items;
 
@@ -80,7 +82,8 @@ public sealed class CurrentUserCertificateExporter : ICertificateExporter
 /// moved into secrets\; nothing is left in %TEMP%. With "Back up secrets" off (the excludes' "secrets" category) nothing
 /// is written. Nothing secret goes into the payload: only names, kinds and where the files are.
 /// </summary>
-public sealed class SecretsItem(IProcessRunner? processes = null, ICertificateExporter? certificates = null) : IBackupItem, IRestorePreview
+/// <param name="wifi">The new PC's Wi-Fi profiles (restore; null: the networks go on the checklist with their netsh line).</param>
+public sealed class SecretsItem(IProcessRunner? processes = null, ICertificateExporter? certificates = null, IWifiProfiles? wifi = null) : IBackupItem, IRestoreItem
 {
     public const string PayloadKey = "secrets";
     public const string WifiFolder = "wifi", CertificatesFolder = "certificates", VpnFolder = "vpn";
@@ -169,7 +172,7 @@ public sealed class SecretsItem(IProcessRunner? processes = null, ICertificateEx
             return [new RestoreAction(Id, "off", "Secrets were not backed up", "{}", false) { Group = "off", GroupLabel = "Secrets", Locked = true, Reason = "\"Back up secrets\" was off." }];
         var list = new List<RestoreAction>();
         foreach (var e in context.Backup.Entries(Id, EntryStatus.Copied).Where(e => e.Kind == EntryKind.File))
-            list.Add(Restore.RestorePreviews.FileStep(context, Id, e, "files", "Keys, vaults and password files"));
+            list.Add(Migration.Restore.RestorePreviews.FileStep(context, Id, e, "files", "Keys, vaults and password files"));
         foreach (var w in p.Wifi)
             list.Add(new RestoreAction(Id, "wifi:" + w.Name, $"Wi-Fi \"{w.Name}\"", ItemJson.Write(w), w.StoredAt is not null)
             {
@@ -187,6 +190,113 @@ public sealed class SecretsItem(IProcessRunner? processes = null, ICertificateEx
                 Group = VpnFolder, GroupLabel = "VPN connections", Reason = "Their passwords are entered again on the new PC.",
             });
         return list;
+    }
+
+    // ---- restore (task 4.5) ----
+
+    /// <summary>With the files: secret files are written on the writer thread that may set their owner.</summary>
+    public RestorePhase Phase => RestorePhase.Files;
+
+    public const string AllUsersPhonebookPath = @"C:\ProgramData\Microsoft\Network\Connections\Pbk\rasphone.pbk";
+
+    /// <summary>
+    /// Secret files (SSH and GPG keys, vaults) like other files; Wi-Fi networks added machine-wide from their profile
+    /// (which may hold the password: it goes from the backup to Windows in memory and is never logged, and a network
+    /// this PC already knows is left as it is); VPN connections merged into the paired user's (or all users')
+    /// phonebook, their passwords entered again. Everything this writes is marked secret in the undo store.
+    /// Certificates are imported by hand (the PFX and its password file are in the secrets folder).
+    /// </summary>
+    public ActionResult Restore(RestoreContext context, RestoreAction action, CancellationToken ct)
+    {
+        using var secret = context.Target is JournalledTarget j ? j.Secret() : null;
+        if (action.Key == "off") return ActionResult.Failed("\"Back up secrets\" was off.");
+        if (action.Key.StartsWith("certificate:", StringComparison.Ordinal))
+            return ActionResult.Failed("Import it by hand: double-click its PFX in the backup's secrets\\certificates folder; the password is in the text file beside it.");
+        if (!action.Key.StartsWith(WifiFolder + ":", StringComparison.Ordinal) && !action.Key.StartsWith(VpnFolder + ":", StringComparison.Ordinal))
+            return RestoreFileWriter.Write(context, action, ct);
+        if (context.Backup.Payload(Id, PayloadKey) is not { } json) return ActionResult.Failed("The backup does not hold its secrets any more.");
+        var p = ItemJson.Read<SecretsPayload>(json);
+        var name = action.Key[(action.Key.IndexOf(':') + 1)..];
+        return action.Key.StartsWith(WifiFolder + ":", StringComparison.Ordinal)
+            ? Wifi(context, p.Wifi.FirstOrDefault(w => w.Name == name))
+            : Vpn(context, p.Vpn.FirstOrDefault(v => v.Scope == name));
+    }
+
+    /// <summary>Removes a Wi-Fi network the run added (its files and phonebooks are undone by the journal).</summary>
+    public void Undo(RestoreContext context, UndoRecord undo, CancellationToken ct)
+    {
+        if (!undo.Key.StartsWith(WifiFolder + ":", StringComparison.Ordinal)) return;
+        (wifi ?? throw new InvalidOperationException("The Wi-Fi network cannot be removed here.")).Delete(undo.Key[(WifiFolder.Length + 1)..]);
+    }
+
+    ActionResult Wifi(RestoreContext context, WifiProfile? w)
+    {
+        if (w is null) return ActionResult.Failed("The backup does not hold this network any more.");
+        if (w.StoredAt is null) return ActionResult.Failed($"The settings of \"{w.Name}\" were not kept: connect to it again.");
+        if (wifi is null) return ActionResult.Failed($"Wi-Fi networks cannot be added here: run netsh wlan add profile filename=\"<backup>\\{w.StoredAt}\" user=all as an administrator.");
+        if (wifi.Exists(w.Name)) return new ActionResult(true, null, null) { Notes = [$"\"{w.Name}\" is already on this PC; it was left as it is."] };
+        var bytes = ReadStored(context, w.StoredAt);
+        if (bytes is null || Wlan(bytes) is not { } profile || profile.Name != w.Name) return ActionResult.Failed($"The saved profile of \"{w.Name}\" is not a Wi-Fi profile; it was not added.");
+        wifi.Add(bytes);
+        return new ActionResult(true, null, new UndoRecord(Id, WifiFolder + ":" + w.Name, "{}"))
+        {
+            Notes = profile.HasKey || profile.Authentication is "open" ? [] : [$"Enter the password of \"{w.Name}\" when you connect."],
+        };
+    }
+
+    ActionResult Vpn(RestoreContext context, VpnPhonebook? v)
+    {
+        if (v is null) return ActionResult.Failed("The backup does not hold these VPN connections any more.");
+        string dest;
+        if (v.Scope == "all users") dest = AllUsersPhonebookPath;
+        else if (context.Pairs.FirstOrDefault(p => p.Mode == PairMode.Pair) is { Account: { } account } pair && pair.Old.Name.Equals(v.Scope, StringComparison.OrdinalIgnoreCase))
+            dest = TargetRules.CheckFile(account.ProfilePath.TrimEnd('\\') + "\\" + NetworkGroup.UserPhonebook);
+        else return ActionResult.Failed($"The VPN connections of {v.Scope} are restored by Finish my move.");
+        if (ReadStored(context, v.StoredAt) is not { } bytes) return ActionResult.Failed("The saved VPN connections could not be read.");
+        var incoming = Sections(System.Text.Encoding.UTF8.GetString(bytes));
+        string existing = "";
+        if (context.Target.FileExists(dest))
+            using (var s = context.Target.OpenRead(dest))
+            using (var reader = new StreamReader(s, System.Text.Encoding.UTF8, detectEncodingFromByteOrderMarks: true))
+                existing = reader.ReadToEnd();
+        var have = Sections(existing).Select(x => x.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var add = incoming.Where(x => !have.Contains(x.Name)).ToList();
+        if (add.Count == 0) return new ActionResult(true, null, null) { Notes = ["These VPN connections are already on this PC."] };
+        var text = existing.Length == 0 || existing.EndsWith('\n') ? existing : existing + "\r\n";
+        text += string.Concat(add.Select(x => x.Text));
+        context.Target.WriteFile(dest, new MemoryStream(System.Text.Encoding.UTF8.GetBytes(text)));
+        return new ActionResult(true, null, null) { Notes = [$"{add.Count} VPN connection(s) added ({string.Join(", ", add.Select(x => x.Name))}); enter their passwords when you connect."] };
+    }
+
+    static byte[]? ReadStored(RestoreContext context, string storedAt)
+    {
+        try
+        {
+            using var s = context.Backup.OpenStored(storedAt);
+            using var ms = new MemoryStream();
+            var buffer = new byte[81920];
+            int n;
+            while ((n = s.Read(buffer)) > 0)
+            {
+                if (ms.Length + n > MaxXmlBytes) return null;
+                ms.Write(buffer, 0, n);
+            }
+            return ms.ToArray();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    /// <summary>A phonebook's connections: each [name] section with its lines.</summary>
+    static List<(string Name, string Text)> Sections(string text)
+    {
+        var list = new List<(string Name, System.Text.StringBuilder Text)>();
+        foreach (var raw in text.Replace("\r\n", "\n").Split('\n'))
+        {
+            var line = raw.TrimEnd();
+            if (line.StartsWith('[') && line.EndsWith(']') && line.Length > 2) list.Add((line[1..^1], new System.Text.StringBuilder()));
+            if (list.Count > 0) list[^1].Text.Append(line).Append("\r\n");
+        }
+        return list.Where(x => !x.Name.Any(char.IsControl)).Select(x => (x.Name, x.Text.ToString())).ToList();
     }
 
     static string Original(BackupContext context, string relPath) =>
