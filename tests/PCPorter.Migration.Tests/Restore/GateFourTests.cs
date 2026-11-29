@@ -40,7 +40,7 @@ public sealed class GateFourTests : IDisposable
         TempTree.Remove(_dir.FullName);
     }
 
-    static IReadOnlyList<IBackupItem> BackupItems() =>
+    internal static IReadOnlyList<IBackupItem> BackupItems() =>
     [
         new FilesItem(), new AppsItem(), new AppDataItem(), new GameLibrariesItem(), new SettingsItem(), new BrowsersItem(),
         new SecretsItem(), new ChecklistItem(), new DesktopPhotoItem(),
@@ -63,7 +63,7 @@ public sealed class GateFourTests : IDisposable
         foreach (var i in result.Items) Assert.True(i.Ok, $"{i.Id}: {i.Error}");
     }
 
-    sealed class Tools(string importRoot)
+    internal sealed class Tools(string importRoot)
     {
         public WingetTests.FakeWinget Winget { get; } = new(0);
         public Dictionary<string, byte[]> Wifi { get; } = [];
@@ -98,7 +98,7 @@ public sealed class GateFourTests : IDisposable
     }
 
     /// <summary>The owner at the screen: imports every guided step; notes whether a password file was there while it was open.</summary>
-    sealed class Owner : IGuidedSteps
+    internal sealed class Owner : IGuidedSteps
     {
         public List<GuidedStep> Steps { get; } = [];
         public int PasswordFilesSeen { get; private set; }
@@ -110,11 +110,11 @@ public sealed class GateFourTests : IDisposable
         }
     }
 
-    sealed class NoPrivilege : IDisposable { public void Dispose() { } }
+    internal sealed class NoPrivilege : IDisposable { public void Dispose() { } }
     sealed class AdminOnly : IAdminOwnership { public bool IsAdminOnly(string path) => true; }
 
     /// <summary>A Windows 11 Pro new PC (the pins policies apply), with File Explorer in the Start menu and Chrome installed.</summary>
-    static void PlantNewPc(ITargetSystem t, Action<string, string, TargetValue> machine)
+    internal static void PlantNewPc(ITargetSystem t, Action<string, string, TargetValue> machine)
     {
         machine(CurrentVersion, "EditionID", TargetValue.String("Professional"));
         machine(CurrentVersion, "CurrentBuildNumber", TargetValue.String("26200"));

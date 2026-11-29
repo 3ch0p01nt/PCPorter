@@ -267,7 +267,15 @@
           "PCPorter.Collectors": "[0.1.0, )",
           "PCPorter.Core": "[0.1.0, )",
           "PCPorter.Forensics": "[0.1.0, )",
+          "PCPorter.Reports": "[0.1.0, )",
           "System.IO.Hashing": "[11.0.0, )"
+        }
+      },
+      "pcporter.reports": {
+        "type": "Project",
+        "dependencies": {
+          "PCPorter.Collectors": "[0.1.0, )",
+          "PCPorter.Forensics": "[0.1.0, )"
         }
       },
       "pcporter.testkit": {

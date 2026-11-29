@@ -14,6 +14,9 @@ public sealed record BackupJobResult(PreflightResult Preflight, BackupRunResult?
 {
     /// <summary>Everything ran: pre-flight passed, the run was not paused or cancelled, verify found nothing, every item worked.</summary>
     public bool Complete => Run is { Pause: null, Cancelled: false, Failed: 0 } r && r.Verify?.Ok != false && Items.All(i => i.Ok);
+
+    /// <summary>The pages written into the backup folder (Backup.html and the manual path), and what could not be written.</summary>
+    public Reports.BackupPagesResult? Pages { get; init; }
 }
 
 /// <summary>
@@ -66,28 +69,37 @@ public static class BackupJob
         BackupRunResult run;
         using (source.Confine()) run = new BackupRun(options).Run(ct);
 
-        using var store = BackupStore.Open(BackupLayout.Db(options.BackupFolder), options.Time);
-        if (run is { Pause: null, Cancelled: false })
+        using (var store = BackupStore.Open(BackupLayout.Db(options.BackupFolder), options.Time))
         {
-            using var confine = source.Confine();
-            foreach (var item in registry.Items)
+            if (run is { Pause: null, Cancelled: false })
             {
-                ct.ThrowIfCancellationRequested();
-                if (outcomes.ContainsKey(item.Id)) continue;          // its inventory failed
-                try
+                using var confine = source.Confine();
+                foreach (var item in registry.Items)
                 {
-                    var result = item.Backup(context, store, selections[item.Id], ct);
-                    outcomes[item.Id] = new ItemOutcome(item.Id, true, null) { Notes = result.Notes };
+                    ct.ThrowIfCancellationRequested();
+                    if (outcomes.ContainsKey(item.Id)) continue;          // its inventory failed
+                    try
+                    {
+                        var result = item.Backup(context, store, selections[item.Id], ct);
+                        outcomes[item.Id] = new ItemOutcome(item.Id, true, null) { Notes = result.Notes };
+                    }
+                    catch (Exception e) when (IsItemFailure(e)) { outcomes[item.Id] = new ItemOutcome(item.Id, false, e.Message); }
                 }
-                catch (Exception e) when (IsItemFailure(e)) { outcomes[item.Id] = new ItemOutcome(item.Id, false, e.Message); }
+            }
+            store.SetMeta("pcporter_version", Core.AppInfo.Version);
+            store.SetMeta("source_kind", source.Kind.ToString().ToLowerInvariant());
+            store.SetMeta("last_run_started_utc", started.UtcDateTime.ToString("O"));
+            store.SetMeta("last_run_finished_utc", options.Time.GetUtcNow().UtcDateTime.ToString("O"));
+            store.SetMeta("last_run_state", run.Cancelled ? "cancelled" : run.Pause is not null ? "paused" : "done");
+            if (run.Verify is { } v)
+            {
+                store.SetMeta(Reports.BackupReport.VerifyModeMeta, v.Mode.ToString().ToLowerInvariant());
+                store.SetMeta(Reports.BackupReport.VerifyCheckedMeta, v.Checked.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                store.SetMeta(Reports.BackupReport.VerifyProblemsMeta, v.Problems.Count.ToString(System.Globalization.CultureInfo.InvariantCulture));
             }
         }
-        store.SetMeta("pcporter_version", Core.AppInfo.Version);
-        store.SetMeta("source_kind", source.Kind.ToString().ToLowerInvariant());
-        store.SetMeta("last_run_started_utc", started.UtcDateTime.ToString("O"));
-        store.SetMeta("last_run_finished_utc", options.Time.GetUtcNow().UtcDateTime.ToString("O"));
-        store.SetMeta("last_run_state", run.Cancelled ? "cancelled" : run.Pause is not null ? "paused" : "done");
-        return new BackupJobResult(check, run, registry.Items.Where(i => outcomes.ContainsKey(i.Id)).Select(i => outcomes[i.Id]).ToList());
+        var job = new BackupJobResult(check, run, registry.Items.Where(i => outcomes.ContainsKey(i.Id)).Select(i => outcomes[i.Id]).ToList());
+        return job with { Pages = Reports.BackupPages.Write(options.BackupFolder, job, options.Time.GetUtcNow()) };
     }
 
     static bool IsItemFailure(Exception e) =>

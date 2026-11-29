@@ -5,6 +5,8 @@
     <ProjectReference Include="..\PCPorter.Collectors\PCPorter.Collectors.csproj" />
     <!-- Browser profiles and bookmark readers (task 2.7). -->
     <ProjectReference Include="..\PCPorter.Forensics\PCPorter.Forensics.csproj" />
+    <!-- The shared report kit (task 5.1-5.2): Backup.html, Migration.html and the checklists look like the Health report. -->
+    <ProjectReference Include="..\PCPorter.Reports\PCPorter.Reports.csproj" />
   </ItemGroup>
 
   <ItemGroup>

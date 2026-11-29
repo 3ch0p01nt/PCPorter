@@ -1,0 +1,84 @@
+OK
+Backup of the old PC
+Backup complete
+Everything that was picked is on the backup drive and was checked.
+43 files backed up (4.3 GB)
+31 items skipped
+0 problems
+From the old PC's drive
+Made <time>
+What was backed up
+Files
+Folder | Files | Size | Secrets | Skipped | Kept out | Problems
+C:\Users\bob | 35 | 4.3 GB | 8 | 5 | 11 | 0
+C:\Users\Public | 0 | 0 bytes | 0 | 0 | 2 | 0
+C:\Tools | 0 | 0 bytes | 0 | 0 | 1 | 0
+Users on the old PC: bob.
+Apps, settings and the rest
+[Done] Apps: 12 apps listed: 9 can be installed fresh automatically, 2 from the maker (on the checklist). Apps are installed new on the new PC, never copied.
+[Done] App data: Settings and data of 11 apps: Git (your name, email and settings), Hollow Knight, Media Player playlists, Microsoft Office (custom dictionary and templates), OneNote (notebooks kept on this PC), Outlook (signatures and data files), PowerToys (settings backup), SSH keys and settings (kept in the secrets folder), Sticky Notes, Thunderbird (profile with mail, accounts and address books), VLC media player (settings and playlists).
+[Done] Windows settings: Appearance, Explorer and desktop icons, Mouse and keyboard, Region, languages and keyboards, Accessibility, Environment variables, Fonts, Power plan, Sound scheme, Startup apps and scheduled tasks, Network drives, printers, VPN and hosts, Start and taskbar pins, Default apps.
+[Done] Browsers: Firefox (default-release): 1 bookmark; Google Chrome (Bob): 2 bookmarks.
+[Done] Secrets: 3 Wi-Fi networks (0 with their password), 0 certificates, 8 key and vault files, 2 VPN phone books. They are in the secrets folder, never among the files.
+[Done] Game libraries and saves: Where your games and saves were, so they can be found again after the games are installed.
+[Done] Checklist: 17 manual steps for the new PC (sign-ins, licences, what cannot move): see CHECKLIST.html.
+Skipped and why
+Left out on purpose
+Why | Files and folders | Size
+A Windows settings file; settings move through the settings steps instead. | 1 | 25 KB
+App data that stays on the old PC (caches and app state); apps with a PCPorter rule are taken. | 9 | 19 bytes
+A cloud-only file: it was not downloaded (it comes back from the cloud on the new PC). | 1 | 16 bytes
+Another name of users\bob\Desktop\report (shortcut copy).docx (a hard link): stored once. | 1 | 11 bytes
+Outlook's offline copy of a mailbox; it downloads again after you sign in. | 1 | 8 bytes
+A link to <olddrive>Users\bob: recorded, not followed. | 1 | 0 bytes
+Cache or temporary files; apps rebuild them. | 1 | 0 bytes
+Firefox profiles are moved by the browser step (bookmarks, extension list), not copied as files. | 1 | 0 bytes
+Thunderbird's crash reports. | 1 | 0 bytes
+Programs and scripts kept out
+Programs, scripts, macros and disk images are listed, not copied, so nothing harmful moves. Install your apps fresh on the new PC instead.
+File | Why | Signed by | Taken along
+<olddrive>Tools\PortaTool\porta.exe | A program, script or installer. Apps are installed fresh on the new PC instead. | Not signed | No
+<olddrive>Users\Public\a.bat | A program, script or installer. Apps are installed fresh on the new PC instead. | Not signed | No
+<olddrive>Users\Public\up.exe | A program, script or installer. Apps are installed fresh on the new PC instead. | Not signed | No
+<olddrive>Users\bob\AppData\Roaming\Microsoft\Templates\Normal.dotm | An Office file that can hold macros (code that runs when it is opened). | Not signed | No
+<olddrive>Users\bob\AppData\Roaming\Thunderbird\Profiles\abcd.default\prefs.js | A program, script or installer. Apps are installed fresh on the new PC instead. | Not signed | No
+<olddrive>Users\bob\AppData\Roaming\logon.vbs | A program, script or installer. Apps are installed fresh on the new PC instead. | Not signed | No
+<olddrive>Users\bob\AppData\Roaming\vlc\party.xspf | Its content is a Windows program, although its name says otherwise. | Not signed | No
+<olddrive>Users\bob\AppData\Roaming\x7f3kq9zpw.exe | A program, script or installer. Apps are installed fresh on the new PC instead. | Not signed | No
+<olddrive>Users\bob\Documents\budget.xlsm | An Office file that can hold macros (code that runs when it is opened). | Not signed | No
+<olddrive>Users\bob\Documents\tools\clean.ps1 | A program, script or installer. Apps are installed fresh on the new PC instead. | Not signed | No
+<olddrive>Users\bob\Downloads\installer.iso | A disk image, which can hold programs that would run when it is opened. | Not signed | No
+<olddrive>Users\bob\Downloads\setup.exe | A program, script or installer. Apps are installed fresh on the new PC instead. | Not signed | No
+<olddrive>Users\bob\Music\Start\run.bat | A program, script or installer. Apps are installed fresh on the new PC instead. | Not signed | No
+<olddrive>Users\bob\Pictures\holiday.jpg | Its content is a Windows program, although its name says otherwise. | Not signed | No
+Only from the running old PC
+These cannot be read from a drive alone (Windows protects them with the old PC's sign-in). They are on the checklist.
+[To do] Browser passwords: They cannot be read from an old drive. Turn on your browser's sync on the new PC, or export them from your password manager.
+[To do] Wi-Fi "Home WiFi": Enter its password again on the new PC (it can only be read on the running old PC).
+[To do] Certificates with private keys: Certificates with private keys (for example for e-mail signing or work sign-in): export them on the old PC (certmgr.msc) or get them again from whoever issued them.
+[To do] Saved sign-ins: Credential Manager entries cannot be read from an old drive; sign in again where apps or network drives ask.
+[To do] Pin your apps to Start: From an old drive Start pins cannot be carried over: pin your apps again (the list of the old taskbar pins is in the backup).
+Problems
+No problems.
+Notes
+3 app(s) were matched to winget by name only; they are marked "probably", unticked unless the owner ticked them, and left out of the import file.
+1 environment variable(s) looked like a password or key; they were not kept: set them again by hand.
+The font of bob (C:\Users\bob\AppData\Local\Microsoft\Windows\Fonts\bad.ttf) is not the kind of file it should be; it was not kept.
+6 startup app(s) or task(s) are not signed (or could not be checked): they stay turned off on the new PC until you review them.
+The hosts file points 1 well-known site(s) elsewhere; those lines are not carried over (malware does this).
+Start pins of bob are listed for the checklist only: they can be carried over automatically only from the running old PC, signed in as bob.
+Check of the copies
+[Done] All copies match: 43 copies read back from the backup drive and compared with the originals.
+Drive and time
+Backed up from | The old PC's drive, plugged into this PC
+Started | <time>
+Finished | <time>
+Backup drive format | NTFS
+Space needed | 1.1 MB
+Made by | PCPorter <version>
+On the new PC
+Plug in this drive, start PCPorter and pick Move to my new PC > Restore onto this PC.
+If Smart App Control stops PCPorter, read HOW-TO-RESTORE.txt in this folder: everything important can be restored by hand.
+The manual steps are on CHECKLIST.html.
+After the restore, delete the secrets folder from this drive (PCPorter offers it): anyone with the drive could read the Wi-Fi passwords and keys in it.
+Made by PCPorter. Nothing was sent anywhere; this page needs no internet.
