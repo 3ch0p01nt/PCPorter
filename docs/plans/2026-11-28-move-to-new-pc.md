@@ -87,7 +87,7 @@ folded in; section 17 maps each finding to its fix.
 | Accounts | `InteractiveUser` (signed-in vs elevated, `Differ`, `ProfileOf`) | Settings target, routing |
 | Untrusted SQLite | `UntrustedSqlite` | Reading old-PC databases and stranger's backup.db |
 | Jobs | `RunningJobs`, `JobErrors` (disk full, write-protected), `CliCancel`, `LiveStatus`, `PageMemory`, `CaseLinks`, `FolderWarnings` | |
-| CLI | `CliApp` (`backup` is a "not built yet" stub), `ExitCodes` | |
+| CLI | `CliApp` (`backup` was a "not built yet" stub, replaced in 6.4), `ExitCodes` | |
 | Tests | `TestKit.OldPcDrive` (fake old drive), `WingetCatalogs`, smoke VHD drives (NTFS/exFAT/FAT32/full/read-only) | |
 
 ---
@@ -427,8 +427,12 @@ Windows Security (an October 2026 update greyed the switch out until fixed). Spi
   Restore onto this PC; plus **Finish my move** when a run left work for this user. Wizard steps with Back/Next, page
   memory (a half-done run is resumed, never redone), MB/s, ETA, Pause/Resume/Cancel, taskbar progress, Narrator.
 - **CLI:** `pcporter backup --out E:\ [--offline D:\] [--users a,b] [--no-secrets] [--verify quick|full] [--json]`,
-  `pcporter restore --from E:\PCPorter\<case> [--plan-only] [--json]` (plan-only = the review as JSON, nothing written),
-  `pcporter verify --from ...`, `pcporter undo --run <id>`. Exit codes as `ExitCodes`.
+  `pcporter restore --from E:\PCPorter\<case> [--plan-only] [--own-scan] [--json]` (plan-only = the review as JSON,
+  nothing written, no Defender scan so `scan: null`; a full CLI restore takes only a backup folder and refuses while a
+  run of that backup is pending), `pcporter verify --from ... [--mode quick|full]`,
+  `pcporter undo --run <id> [--from ...]`. Exit codes as `ExitCodes`.
+- **Page memory** is the move wizards' own file, `%LocalAppData%\PCPorter\move-wizard.json` (paths, ids, ticks only),
+  separate from settings.json.
 
 ---
 
