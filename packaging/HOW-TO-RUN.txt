@@ -12,6 +12,15 @@ PCPorter - how to run it on your PC
    If Windows blocks it, see "If Windows blocks it" below.
 
 3. On the Home screen pick:
+   - "Move to my new PC": on the OLD PC choose "Back up this PC" and pick your USB backup drive (exFAT or NTFS;
+     FAT32 is refused because it cannot hold files over 4 GB). Leave the check of every copied file ticked. Run it
+     again later on the same drive to top it up (only changes are copied). On the NEW PC copy this PCPorter folder
+     from the drive, start it as administrator and choose "Restore onto this PC": nothing is written until you
+     have checked the review and pressed Restore; a restore point is made first and "Undo this restore" puts things
+     back. Afterwards use "Did we miss anything?", the checklist, "Delete the secrets" and "Before you wipe the
+     old PC". Old PC that won't start: "Back up a drive from another PC" (see step 4).
+     Tip: first run  .\PCPorter.exe restore --from E:\PCPorter\<backup folder> --plan-only | Out-String  on the new
+     PC: it shows what the restore would do and writes nothing.
    - "Check health and security": antivirus, Windows protections, startup programs, apps to reinstall,
      hardware health. Read-only: nothing on the PC is changed. Produces HealthReport.html.
    - "Explore my PC's history" opens "Web history": websites visited, searches, downloads, bookmarks,
@@ -35,7 +44,9 @@ If Windows blocks it
      "Run anyway" button. Either run PCPorter on another PC (for an old PC: connect its drive to that PC and use
      "Another PC's drive"), or turn Smart App Control off in Windows Security > App & browser control >
      Smart App Control settings. Be aware that on many Windows 11 versions it cannot be turned back on afterwards
-     without resetting or reinstalling Windows.
+     without resetting or reinstalling Windows. On a new PC you can restore WITHOUT running PCPorter: every backup
+     folder holds HOW-TO-RESTORE.txt (it starts with Smart App Control) with the copy, winget and Wi-Fi lines to
+     do it by hand.
    - The administrator prompt (UAC) says "Unknown publisher": expected for an unsigned build. Check that the program
      name is PCPorter.exe and the location is the folder you extracted, then click Yes.
    - Antivirus removed or quarantined a file: restore it from the antivirus's quarantine and allow the folder, or
@@ -51,7 +62,13 @@ Optional: command line (open Terminal as administrator, then cd into this folder
       .\PCPorter.exe thumbs --out E:\ | Out-String
       .\PCPorter.exe history --out E:\ | Out-String      (add --offline D:\ for another PC's drive, --all-users, --json)
       $LASTEXITCODE
-   Exit codes: 0 ok, 1 partial, 2 failed, 3 bad arguments (also: a refused save folder), 4 not elevated,
+   Moving to a new PC from the command line (same rules as the Move page):
+      .\PCPorter.exe backup --out E:\ | Out-String                     (--offline D:\, --users a,b, --no-secrets, --verify quick)
+      .\PCPorter.exe verify --from E:\PCPorter\<backup folder> | Out-String
+      .\PCPorter.exe restore --from E:\PCPorter\<backup folder> --plan-only | Out-String   (writes nothing)
+      .\PCPorter.exe restore --from E:\PCPorter\<backup folder> | Out-String
+      .\PCPorter.exe undo --run <run id> | Out-String                  (the run id is printed by the restore)
+   Exit codes: 0 ok, 1 partial, 2 failed, 3 bad arguments (also: a refused save folder or drive), 4 not elevated,
    5 findings (--fail-on), 6 cancelled.
 
 Optional: track this PC over time (baseline.ps1, for the developer)
@@ -69,6 +86,11 @@ Where things go
    Results:  <your folder>\PCPorter\<PC name>_<date>\  (HealthReport.html, Thumbnails.html, History.html, case.db)
              These folders can only be opened by you and administrators. On the new PC, use
              "Open results from another PC" on the Home page to open them there.
+   Backups:  <backup drive>\PCPorter\<backup folder>\  (Backup.html, CHECKLIST.html, HOW-TO-RESTORE.txt, backup.db,
+             files\ and secrets\). On exFAT drives anyone with the drive can read it: keep it safe and
+             use "Delete the secrets" when the move is done.
+   Restore:  C:\ProgramData\PCPorter\restore\<run>\ (administrators only); Migration.html and the checklists are
+             copied to your AppData\Local\PCPorter\restore-reports\<run>\ so your browser can open them.
    Logs:     C:\ProgramData\PCPorter\logs
 
-Not built yet: Backup/restore ("Move to my new PC"), timeline and passwords reports.
+Not built yet: timeline and passwords reports.

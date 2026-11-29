@@ -131,3 +131,14 @@
 - `__PSLockdownPolicy` as a process variable does not put Windows PowerShell 5.1 in Constrained Language Mode (only the
   machine-wide one does, which we never set): set `$ExecutionContext.SessionState.LanguageMode` in the child session,
   and prove it (a .NET call fails, the script prints its mode).
+
+## System.Text.Json strictness has gaps (2026-11-29, Phase 7)
+- `JsonSerializerOptions.Strict` / `RespectNullableAnnotations` does not check generic element types: `"files": [null]`
+  reached the rule loader as a null string and crashed it past its RuleFileException catch. Untrusted JSON lists need
+  the `UntrustedJson.NoNullElements` converter.
+- `RespectRequiredConstructorParameters` also requires nullable constructor fields, which payloads written with
+  `WhenWritingNull` leave out: it broke about 60 tests. Use `UntrustedJson.RequireNonNullableParameters` instead.
+
+## Elevated checks stay out of the agent's runs (2026-11-29, Phase 7)
+- The release level starts the elevated PCPorterSmoke task when its copy of smoke.ps1 matches. An unelevated agent
+  run uses `regress.ps1 -Level release -SkipElevated`; the elevated parts (tier 4, smoke-move.ps1) are the owner's.

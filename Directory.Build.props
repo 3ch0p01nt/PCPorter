@@ -11,13 +11,13 @@
     <NuGetAudit>true</NuGetAudit>
     <NuGetAuditMode>all</NuGetAuditMode>
     <WarningsAsErrors>$(WarningsAsErrors);NU1903;NU1904</WarningsAsErrors>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
     <!-- The SDK would append the full commit hash itself; PCPorterStampVersion below writes a shorter, dated form. -->
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
 
   <!--
-    InformationalVersion = <Version>+<commit date yyyyMMdd>.<short commit hash>[.dirty], e.g. 0.1.0+20261127.208e9bd.
+    InformationalVersion = <Version>+<commit date yyyyMMdd>.<short commit hash>[.dirty], e.g. 0.2.0+20261129.a2a3a2f.
     The commit date (not the build date) keeps builds of one commit identical (Deterministic). ".dirty" means tracked
     files had uncommitted changes. Without git (or outside a repository) it stays plain <Version>. A value passed on the
     command line (-p:InformationalVersion=...) wins. In Exec, %25%25 is "%%" for the batch file, i.e. a literal "%".

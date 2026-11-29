@@ -6,7 +6,7 @@ namespace PCPorter.Core;
 /// <summary>The one place that says which build this is and whether it runs as administrator.</summary>
 public static class AppInfo
 {
-    /// <summary>The full stamped version (0.1.0+&lt;commit date&gt;.&lt;hash&gt;, see Directory.Build.props), so a report says which build made it.</summary>
+    /// <summary>The full stamped version (&lt;Version&gt;+&lt;commit date&gt;.&lt;hash&gt;, see Directory.Build.props), so a report says which build made it.</summary>
     public static string Version { get; } =
         typeof(AppInfo).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "dev";
 

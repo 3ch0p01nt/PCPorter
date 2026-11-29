@@ -24,7 +24,8 @@ PCPorter always asks for administrator rights (`requireAdministrator`), so there
       started with <admin>'s password)." Web history and Images viewed read your account, not the administrator's, and
       their reports carry the same note. The case folder's Properties > Security lists SYSTEM, Administrators, you and
       the administrator. Signed in as the administrator itself, the line is not shown.
-- [ ] Click "Move to my new PC": a box says backup and restore are still being built and points to the health check.
+- [ ] Click "Move to my new PC": the Move page shows Back up this PC, Back up a drive from another PC and Restore onto
+      this PC (the move itself is checked in docs/testing/move-checklist.md, on a VM or the new PC).
 - [ ] The light/dark theme follows Windows (switch it in Settings > Personalization > Colors while the app is open).
 - [ ] About: the version shows. "Open log folder" opens `C:\ProgramData\PCPorter\logs`.
 
