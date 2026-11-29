@@ -163,6 +163,13 @@ public static class RuleFile
         return new RulePath(root, string.Join('\\', segments), raw);
     }
 
+    /// <summary>Whether a rule may name this key (under HKCU\Software\&lt;Vendor&gt;, not where Windows starts programs or opens files from).</summary>
+    public static bool IsAllowedRegistryKey(string key)
+    {
+        try { RegistryKey("restore", key); return true; }
+        catch (RuleFileException) { return false; }
+    }
+
     static string RegistryKey(string source, string key)
     {
         const string Prefix = @"HKCU\Software\";

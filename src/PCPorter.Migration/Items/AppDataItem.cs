@@ -1,7 +1,9 @@
 using PCPorter.Collectors;
 using PCPorter.Collectors.Sources;
 using PCPorter.Core.IO;
+using PCPorter.Migration.Apps;
 using PCPorter.Migration.Backup;
+using PCPorter.Migration.Target;
 using PCPorter.Migration.Quarantine;
 using PCPorter.Migration.Rules;
 
@@ -32,8 +34,11 @@ public sealed record AppDataPayload(string RuleId, string Name, IReadOnlyList<st
 /// them back over the fresh install's defaults, with undo. A file whose copy starts like a program (MZ) is never part
 /// of an app's data, whatever the quarantine setting.
 /// </summary>
-public sealed class AppDataItem : IBackupItem, IRestorePreview
+/// <param name="processes">Closes the app's programs before and after its data is written (restore; null: no closer, the restore refuses).</param>
+public sealed class AppDataItem(IAppProcesses? processes = null) : IBackupItem, IRestoreItem
 {
+    /// <summary>How long an app gets to close by itself before it is ended.</summary>
+    public static readonly TimeSpan CloseWait = TimeSpan.FromSeconds(15);
     public const string ItemId = "appdata";
     const int MaxRegistryDepth = 8, MaxRegistryValues = 5000;
     const long MaxRegistryBytes = 4L << 20;
@@ -70,7 +75,7 @@ public sealed class AppDataItem : IBackupItem, IRestorePreview
             var p = ItemJson.Read<AppDataPayload>(json);
             foreach (var u in p.Users.Where(u => u.Files.Count > 0 || u.Registry.Count > 0))
             {
-                var (now, why) = Restore.RestorePreviews.SettingsFor(context, u.Sid, u.User);
+                var (now, why) = Migration.Restore.RestorePreviews.SettingsFor(context, u.Sid, u.User);
                 list.Add(new RestoreAction(Id, $"{p.RuleId}:{u.User}", $"{p.Name} ({u.User})", ItemJson.Write(new { rule = p.RuleId, user = u.User }), now)
                 {
                     Group = p.RuleId, GroupLabel = p.Name, Bytes = u.Files.Sum(f => f.Size), Locked = !now,
@@ -80,6 +85,95 @@ public sealed class AppDataItem : IBackupItem, IRestorePreview
         }
         return list;
     }
+
+    // ---- restore (task 4.3) ----
+
+    public RestorePhase Phase => RestorePhase.AppData;
+
+    /// <summary>
+    /// One app's data for one user (plan 7.3), after the apps are installed (its phase): the app's programs are closed
+    /// (an installer may have started it, and it would write its defaults over the data), then every file goes to the
+    /// paired account's profile and every registry value to their hive, OVERWRITING what is there; the run's journal
+    /// keeps a copy of each (undo puts the new install's defaults back; copies of secrets are marked). The programs are
+    /// closed again afterwards. Nothing is written for a user who is not paired with the signed-in account, a file that
+    /// starts like a program (MZ), a path that leaves the profile, or a registry key a rule may not name.
+    /// </summary>
+    public ActionResult Restore(RestoreContext context, RestoreAction action, CancellationToken ct)
+    {
+        var step = ItemJson.Read<StepJson>(action.Json);
+        if (context.Backup.Payload(Id, step.Rule) is not { } json) return ActionResult.Failed("The backup does not hold this app's data any more.");
+        var p = ItemJson.Read<AppDataPayload>(json);
+        if (p.Users.FirstOrDefault(u => u.User == step.User) is not { } u) return ActionResult.Failed("The backup does not hold this user's data for the app.");
+        if (Migration.Restore.RestorePreviews.PairOf(context, u.Sid, u.User) is not { Mode: Migration.Restore.PairMode.Pair, Account: { } account })
+            return ActionResult.Failed(Migration.Restore.RestorePreviews.SettingsFor(context, u.Sid, u.User).Why ?? "This old user is not paired with the account signed in now.");
+        if (processes is null) return ActionResult.Failed($"{p.Name} could not be closed (no way to close programs here), so its data was not written.");
+        if (processes.Close(p.Processes, CloseWait) is { Count: > 0 } running)
+            return ActionResult.Failed($"{p.Name} is still running ({string.Join(", ", running)}): close it, then Retry. Nothing was written.");
+
+        var notes = new List<string>();
+        int files = 0, values = 0;
+        foreach (var f in u.Files)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (Destination(account.ProfilePath, f.ProfilePath) is not { } dest) { notes.Add($"{f.ProfilePath} would leave the profile; it was not written."); continue; }
+            byte[] bytes;
+            using (var s = context.Backup.OpenStored(f.StoredAt))
+            using (var ms = new MemoryStream())
+            {
+                s.CopyTo(ms);
+                bytes = ms.ToArray();
+            }
+            if (QuarantineRules.Classify("data", bytes.AsSpan(0, Math.Min(bytes.Length, QuarantineRules.HeaderBytes))) == QuarantineReason.MzHeader)
+            {
+                notes.Add($"{f.ProfilePath} starts like a program (MZ); program code is never restored as app data.");
+                continue;
+            }
+            bool secret = f.StoredAt.StartsWith(MigrationIds.Secrets + "\\", StringComparison.OrdinalIgnoreCase);
+            using (secret && context.Target is Migration.Restore.JournalledTarget j ? j.Secret() : null)
+                context.Target.WriteFile(dest, new MemoryStream(bytes, writable: false));
+            files++;
+        }
+        foreach (var key in u.Registry) values += WriteKey(context.Target, key, notes, ct);
+        processes.Close(p.Processes, CloseWait);                // an app that started meanwhile would save its own over it on exit
+        notes.Insert(0, $"{files} file(s) and {values} setting(s) of {p.Name} put back (undo brings back the new install's own).");
+        return new ActionResult(true, null, null) { Notes = notes };
+    }
+
+    /// <summary>Nothing of its own: the run's journal takes the files and values back.</summary>
+    public void Undo(RestoreContext context, UndoRecord undo, CancellationToken ct) { }
+
+    /// <summary>The profile path plus a relative path that stays inside it; null when it would leave it or is not a local path.</summary>
+    static string? Destination(string profile, string relative)
+    {
+        if (relative.Length == 0 || Path.IsPathRooted(relative) || relative.Contains(':') || relative.Split('\\', '/').Any(s => s is "" or "." or "..")) return null;
+        try { return TargetRules.CheckFile(profile.TrimEnd('\\') + "\\" + relative); }
+        catch (TargetRefusedException) { return null; }
+    }
+
+    static int WriteKey(ITargetSystem target, RegistryKeyExport key, List<string> notes, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        if (!RuleFile.IsAllowedRegistryKey(key.Key))
+        {
+            notes.Add($"{key.Key} is not a place app settings may be written; it was left alone.");
+            return 0;
+        }
+        var relative = key.Key[@"HKCU\".Length..];
+        int n = 0;
+        foreach (var v in key.Values)
+        {
+            if (v.Type is RegType.Other) continue;                                  // a link or an unknown type is never written
+            byte[] data;
+            try { data = Convert.FromBase64String(v.Data); }
+            catch (FormatException) { notes.Add($"A value of {key.Key} is damaged in the backup; it was left out."); continue; }
+            target.SetValue(RegistryRoot.User, relative, v.Name, new TargetValue(v.Type, data));
+            n++;
+        }
+        foreach (var sub in key.SubKeys) n += WriteKey(target, sub, notes, ct);
+        return n;
+    }
+
+    sealed record StepJson(string Rule, string User);
 
     public ItemResult Backup(BackupContext context, BackupStore store, IReadOnlyList<PlanEntry> selected, CancellationToken ct)
     {
