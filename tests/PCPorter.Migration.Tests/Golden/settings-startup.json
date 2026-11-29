@@ -1,0 +1,71 @@
+{
+  "apps": [
+    {
+      "user": "bob",
+      "location": "HKCU(bob)\\Software\\Microsoft\\Windows\\CurrentVersion\\Run",
+      "name": "Sync",
+      "command": "\"C:\\Users\\bob\\AppData\\Local\\SyncTool\\sync.exe\" --password=***",
+      "program": "C:\\Users\\bob\\AppData\\Local\\SyncTool\\sync.exe",
+      "signer": "Sync Tool Ltd",
+      "signature": "valid",
+      "unsigned": false,
+      "disabled": false
+    },
+    {
+      "user": "bob",
+      "location": "HKCU(bob)\\Software\\Microsoft\\Windows\\CurrentVersion\\Run",
+      "name": "Updater",
+      "command": "%APPDATA%\\x7f3kq9zpw.exe",
+      "program": "C:\\Users\\bob\\AppData\\Roaming\\x7f3kq9zpw.exe",
+      "signature": "unsigned",
+      "unsigned": true,
+      "disabled": false,
+      "flagged": "The program has no digital signature (the stamp that proves who made it), runs from the AppData folder and has a random-looking name."
+    },
+    {
+      "user": "bob",
+      "location": "Startup folder (bob, moved)",
+      "name": "run.bat",
+      "command": "C:\\Users\\bob\\Music\\Start\\run.bat",
+      "program": "C:\\Users\\bob\\Music\\Start\\run.bat",
+      "signature": "unsigned",
+      "unsigned": true,
+      "disabled": false,
+      "flagged": "The program has no digital signature (the stamp that proves who made it)."
+    }
+  ],
+  "tasks": [
+    {
+      "path": "\\Backup",
+      "command": "\"C:\\Program Files\\Backup\\backup.exe\" /quiet",
+      "program": "C:\\Program Files\\Backup\\backup.exe",
+      "signature": "file-missing",
+      "unsigned": true,
+      "disabled": false,
+      "hidden": false,
+      "definition": "<?xml version=\"1.0\" encoding=\"UTF-16\"?>\r\n<Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windowstask/2004/02/mit/task\">\r\n  <RegistrationInfo>\r\n    <Author>Test</Author>\r\n    <URI>\\Backup</URI>\r\n  </RegistrationInfo>\r\n  <Triggers><LogonTrigger><Enabled>true</Enabled></LogonTrigger></Triggers>\r\n  <Settings>\r\n    <Enabled>true</Enabled>\r\n    <Hidden>false</Hidden>\r\n  </Settings>\r\n  <Actions Context=\"Author\">\r\n    <Exec><Command>C:\\Program Files\\Backup\\backup.exe</Command><Arguments>/quiet</Arguments></Exec>\r\n  </Actions>\r\n</Task>"
+    },
+    {
+      "path": "\\Leftover",
+      "command": "",
+      "signature": "not-checked",
+      "unsigned": true,
+      "disabled": false,
+      "hidden": true
+    },
+    {
+      "path": "\\Updater",
+      "command": "C:\\Users\\Public\\up.exe",
+      "program": "C:\\Users\\Public\\up.exe",
+      "signature": "unsigned",
+      "unsigned": true,
+      "disabled": false,
+      "hidden": true,
+      "definition": "<?xml version=\"1.0\" encoding=\"UTF-16\"?>\r\n<Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windowstask/2004/02/mit/task\">\r\n  <RegistrationInfo>\r\n    <Author>Test</Author>\r\n    <URI>\\Updater</URI>\r\n  </RegistrationInfo>\r\n  <Triggers><LogonTrigger><Enabled>true</Enabled></LogonTrigger></Triggers>\r\n  <Settings>\r\n    <Enabled>true</Enabled>\r\n    <Hidden>false</Hidden>\r\n  </Settings>\r\n  <Actions Context=\"Author\">\r\n    <Exec><Command>C:\\Users\\Public\\up.exe</Command></Exec>\r\n  </Actions>\r\n</Task>",
+      "flagged": "This scheduled task is hidden from Task Scheduler (its task file or its security information is missing)."
+    }
+  ],
+  "notes": [
+    "5 startup app(s) or task(s) are not signed (or could not be checked): they stay turned off on the new PC until you review them."
+  ]
+}
