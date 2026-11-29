@@ -409,11 +409,12 @@ Windows Security (an October 2026 update greyed the switch out until fixed). Spi
 ## 10. Reports and checklists
 - **Backup.html** (in the backup folder): what was backed up per user and item, skipped and why (caches, cloud-only,
   quarantine with reasons, live-only items on a dead drive), failures, verify result, drive and time facts.
-- **Migration.html** (new PC, in the restore run folder): per item pass/skipped/failed, the reason, what to do;
+- **Migration.html** (new PC, in the restore run folder, which is admin-only, so the app copies the pages to
+  `<profile>\AppData\Local\PCPorter\restore-reports\<run>` for the signed-in user's browser): per item pass/skipped/failed, the reason, what to do;
   Retry/Undo; link to the checklist.
 - **CHECKLIST.html** (static): manual steps with tick boxes (kept in the browser), `ms-settings:` deep links.
 - **Did we miss anything?** (after restore): re-inventory the new PC (apps, Wi-Fi, fonts, printers, file counts per
-  folder) against the backup; green/red list with "Fix" (re-run that item) or "Open setting". Only apps the backup
+  folder) against the backup; green/red list with "Fix" (re-run that item with `RestoreRunOptions.Redo`) or "Open setting". Only apps the backup
   ticked by default are checked ("probably" matches and apps unused for a year are the owner's choice).
 - **Before you wipe the old PC:** backup verified, restore checked, passkeys re-enrolled, seats released, BitLocker key
   saved, browser passwords imported, then how to reset (Settings > System > Recovery > Reset this PC > Remove everything,
