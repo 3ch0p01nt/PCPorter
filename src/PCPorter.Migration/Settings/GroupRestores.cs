@@ -62,11 +62,32 @@ public sealed class AppearanceRestore() : RegistryGroupRestore(WindowsSettings.A
     static string Extension(string path, string fallback) => Path.GetExtension(path) is { Length: > 1 and <= 6 } e ? e.ToLowerInvariant() : fallback;
 }
 
+/// <summary>
+/// Explorer and Quick Access (task 4.4b): Explorer's options into the signed-in user's hive and the Quick Access pins
+/// (their jump list file) into the paired profile, replacing the new PC's (undo keeps it). The desktop icon layout is
+/// left to the sign-in step (Explorer rewrites it at sign-out; plan 7.4, task 4.6). Explorer reads all of it at sign-in.
+/// </summary>
+public sealed class ExplorerRestore() : RegistryGroupRestore(WindowsSettings.Explorer)
+{
+    protected override bool Skip(SettingValue v, SettingsRestoreContext context) => v.Name.Equals("IconLayouts", StringComparison.OrdinalIgnoreCase);
+
+    protected override void Extra(SettingsRestoreContext context, SettingsUser user, CancellationToken ct)
+    {
+        if (user.Files?.FirstOrDefault(f => f.Role == "Quick Access pins") is { } pins
+            && SettingsWrite.File(context, pins, WindowsSettings.QuickAccessJumpList, b => b.StartsWith((ReadOnlySpan<byte>)[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1])) is not null)
+            context.Notes.Add("The Quick Access pins are back; Explorer shows them after you sign out and in again.");
+        if (user.Values.Any(v => v.Name.Equals("IconLayouts", StringComparison.OrdinalIgnoreCase)))
+            context.Notes.Add("The desktop icon positions are put back by the sign-in step (Explorer rewrites them when you sign out).");
+        context.Notes.Add("Explorer's options take effect after you sign out and in again.");
+    }
+}
+
 /// <summary>The groups whose restore is built, by id (the rest are restored in later steps or are checklist only).</summary>
 public static class SettingsRestores
 {
     public static IReadOnlyDictionary<string, ISettingsRestore> All { get; } = new ISettingsRestore[]
     {
         new AppearanceRestore(),
+        new ExplorerRestore(),
     }.ToDictionary(r => r.GroupId, StringComparer.Ordinal);
 }

@@ -179,13 +179,17 @@ public sealed class FakeTargetSystem(string userSid = "S-1-5-21-9999-8888-7777-1
 
     // ---- state ----
 
-    /// <summary>A deep copy of everything on the fake PC; equal snapshots are byte-identical states.</summary>
+    /// <summary>
+    /// A deep copy of everything on the fake PC; equal snapshots are byte-identical states. An empty key shows as
+    /// "(key)" only when no other key is under it (as the redirected target's snapshot: a parent key exists either way).
+    /// </summary>
     public TargetSnapshot Snapshot() => new(
         _files.OrderBy(f => f.Key, Ci).Select(f => (f.Key.ToLowerInvariant(), Convert.ToHexString(f.Value))).ToList(),
         _folders.Select(f => f.ToLowerInvariant()).Order(StringComparer.Ordinal).ToList(),
         _keys.OrderBy(k => k.Key.Root).ThenBy(k => k.Key.Key, Ci)
             .SelectMany(k => k.Value.Count == 0
-                ? [($@"{k.Key.Root}\{k.Key.Key}".ToLowerInvariant(), "(key)")]
+                ? _keys.Keys.Any(o => o.Root == k.Key.Root && o.Key.StartsWith(k.Key.Key + "\\", StringComparison.OrdinalIgnoreCase)) ? []
+                    : [($@"{k.Key.Root}\{k.Key.Key}".ToLowerInvariant(), "(key)")]
                 : k.Value.OrderBy(v => v.Key, Ci).Select(v => ($@"{k.Key.Root}\{k.Key.Key}\{v.Key}".ToLowerInvariant(), $"{v.Value.Type} {Convert.ToHexString(v.Value.Data)}")))
             .ToList(),
         [.. _owners.Select(o => $"owner {o.Key.ToLowerInvariant()} {o.Value}"), .. _zones.Select(z => $"zone {z.Key.ToLowerInvariant()} {Convert.ToHexString(z.Value)}"),
