@@ -24,7 +24,7 @@ public enum RowState { Pending, Done, Undone, Settled }
 /// <param name="CreatedFolders">The folders the change created, deepest first; undo removes them when empty.</param>
 public sealed record JournalStep(string Kind, string Target)
 {
-    public const string Value = "value", File = "file", Owner = "owner", Zone = "zone", Call = "call", Task = "task", Bin = "bin", Item = "item";
+    public const string Value = "value", File = "file", Owner = "owner", Zone = "zone", Call = "call", Task = "task", Bin = "bin", Item = "item", Times = "times";
     /// <summary>Only the key and folders an action created, kept in place when that action was rolled back to be retried.</summary>
     public const string Structure = "structure";
 

@@ -82,6 +82,13 @@ public interface ITargetSystem
     void SetZoneIdentifier(string path, byte[] content);
 
     /// <summary>
+    /// Sets a file's creation and last-write times (plan 5.2: a restored file keeps the old PC's times, which backup.db
+    /// holds to the tick; exFAT's own are coarser). Set last: writing a stream changes the last-write time.
+    /// </summary>
+    /// <exception cref="FileNotFoundException">There is no such file.</exception>
+    void SetFileTimes(string path, DateTime createdUtc, DateTime modifiedUtc);
+
+    /// <summary>
     /// Whether the new PC has a fixed drive with this letter (plan 7.1: another drive's data goes back to the same letter
     /// when it exists). C: always does.
     /// </summary>
@@ -156,6 +163,14 @@ public static class TargetRules
     public static void CheckZone(byte[] content)
     {
         if (content.Length > 64 * 1024) throw new TargetRefusedException("A Zone.Identifier stream of more than 64 KB is not written.");
+    }
+
+    /// <summary>File times are UTC, between 1601 (the first time NTFS can hold) and 9999.</summary>
+    /// <exception cref="TargetRefusedException"></exception>
+    public static void CheckTimes(DateTime createdUtc, DateTime modifiedUtc)
+    {
+        foreach (var t in new[] { createdUtc, modifiedUtc })
+            if (t.Kind == DateTimeKind.Local || t.Year < 1601) throw new TargetRefusedException($"{t:O} is not a file time PCPorter sets (UTC, 1601 or later).");
     }
 
     /// <exception cref="TargetRefusedException">Not a drive letter.</exception>

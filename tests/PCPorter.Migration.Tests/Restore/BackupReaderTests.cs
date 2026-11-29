@@ -135,6 +135,11 @@ public sealed class BackupReaderTests : IDisposable
         var setup = direct.Quarantine().Single(q => q.SourcePath.EndsWith("setup.exe", StringComparison.OrdinalIgnoreCase));
         Assert.Equal(setup.SourcePath, direct.QuarantinedFile(setup));
         Assert.Null(direct.QuarantinedFile(setup with { SourcePath = Path.Combine(_dir.FullName, "elsewhere.exe") }));   // outside the drive
+        using (var s = direct.OpenQuarantined(setup))
+            Assert.Equal(setup.Sha256, Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(s)));
+        Assert.Throws<UnauthorizedAccessException>(() => direct.OpenQuarantined(setup with { SourcePath = Path.Combine(_dir.FullName, "elsewhere.exe") }));
+        using (var folder = new FolderBackupReader(Backup))
+            Assert.All(folder.Quarantine(), q => Assert.Throws<UnauthorizedAccessException>(() => folder.OpenQuarantined(q)));   // not opted in: not held
     }
 
     [Fact]

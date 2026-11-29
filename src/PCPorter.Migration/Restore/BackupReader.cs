@@ -32,6 +32,9 @@ public interface IBackupReader : IDisposable
     string ScanPathOf(BackupEntry entry);
     /// <summary>A quarantined file that can be read for the opt-in re-check, or null when the backup does not hold it (a backup folder never does).</summary>
     string? QuarantinedFile(QuarantineRow row);
+    /// <summary>The held copy of an opted-in quarantined file (<see cref="QuarantinedFile"/>), read inside the backup or the old drive.</summary>
+    /// <exception cref="UnauthorizedAccessException">The backup does not hold it (not opted in, changed, missing), or it leads outside.</exception>
+    Stream OpenQuarantined(QuarantineRow row);
     /// <summary>The content of a restorable file row.</summary>
     /// <exception cref="UnauthorizedAccessException">The row leads outside the backup or through a link, or its content is a program.</exception>
     /// <exception cref="InvalidOperationException">The row is not a restorable file.</exception>
@@ -90,6 +93,10 @@ public sealed class FolderBackupReader : IBackupReader
         BackupReaders.RequireRestorable(entry);
         return BackupReaders.OpenConfined(_folder, Path.Combine(entry.ItemId, entry.StoredRelPath));
     }
+
+    public Stream OpenQuarantined(QuarantineRow row) =>
+        QuarantinedFile(row) is { } path ? BackupReaders.OpenConfined(_folder, Path.GetRelativePath(_folder, path))
+            : throw new UnauthorizedAccessException("The backup does not hold this program (it was not opted in, or its copy changed).");
 
     public Stream OpenStored(string relPath) => BackupReaders.OpenConfined(_folder, relPath);
 
@@ -211,6 +218,12 @@ public sealed class OldDriveReader : IBackupReader
     public string? QuarantinedFile(QuarantineRow row)
     {
         using (_source.Confine()) return SourceFiles.IsInside(row.SourcePath) && File.Exists(Core.IO.LongPath.ForWin32(row.SourcePath)) ? row.SourcePath : null;
+    }
+
+    public Stream OpenQuarantined(QuarantineRow row)
+    {
+        if (QuarantinedFile(row) is not { } path) throw new UnauthorizedAccessException("The old drive does not hold this program any more.");
+        using (_source.Confine()) return _source.Reader.OpenRead(path);
     }
 
     /// <summary>Read from the old drive (confined to it); the quarantine's content check is made again on the bytes read.</summary>

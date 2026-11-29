@@ -16,6 +16,7 @@ public sealed class FakeBackupReader(string scanRoot = @"E:\PCPorter\OLDPC_20261
     readonly Dictionary<string, byte[]> _stored = new(StringComparer.OrdinalIgnoreCase);
     readonly List<QuarantineRow> _quarantine = [];
     readonly HashSet<string> _present = new(StringComparer.OrdinalIgnoreCase);
+    readonly Dictionary<string, byte[]> _held = new(StringComparer.OrdinalIgnoreCase);
     long _nextId = 1;
 
     public FakeBackupReader AddUser(string sid, string name, string? profilePath = null, bool selected = true)
@@ -60,10 +61,12 @@ public sealed class FakeBackupReader(string scanRoot = @"E:\PCPorter\OLDPC_20261
         return this;
     }
 
-    public FakeBackupReader AddQuarantine(QuarantineRow row, bool present = false)
+    /// <param name="content">The held copy of an opted-in file (makes it present).</param>
+    public FakeBackupReader AddQuarantine(QuarantineRow row, bool present = false, byte[]? content = null)
     {
         _quarantine.Add(row);
-        if (present) _present.Add(row.SourcePath);
+        if (present || content is not null) _present.Add(row.SourcePath);
+        if (content is not null) _held[row.SourcePath] = content;
         return this;
     }
 
@@ -78,6 +81,9 @@ public sealed class FakeBackupReader(string scanRoot = @"E:\PCPorter\OLDPC_20261
     public IReadOnlyList<QuarantineRow> Quarantine() => _quarantine;
     public string ScanPathOf(BackupEntry entry) => Path.Combine(scanRoot, entry.ItemId, entry.StoredRelPath);
     public string? QuarantinedFile(QuarantineRow row) => _present.Contains(row.SourcePath) ? row.SourcePath : null;
+
+    public Stream OpenQuarantined(QuarantineRow row) => _held.TryGetValue(row.SourcePath, out var b) ? new MemoryStream(b, writable: false)
+        : throw new UnauthorizedAccessException($"{row.SourcePath} is not held in the backup.");
 
     public Stream OpenEntry(BackupEntry entry) => _content.TryGetValue((entry.ItemId, entry.RelPath), out var b) && entry.Status == EntryStatus.Copied
         ? new MemoryStream(b, writable: false) : throw new InvalidOperationException($"{entry.RelPath} is not a restorable file.");

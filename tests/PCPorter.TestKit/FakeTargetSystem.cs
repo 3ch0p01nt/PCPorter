@@ -20,6 +20,7 @@ public sealed class FakeTargetSystem(string userSid = "S-1-5-21-9999-8888-7777-1
     readonly HashSet<char> _drives = ['C'];
     readonly Dictionary<string, string> _owners = new(Ci);
     readonly Dictionary<string, byte[]> _zones = new(Ci);
+    readonly Dictionary<string, (DateTime, DateTime)> _times = new(Ci);
 
     public string UserSid { get; } = userSid;
     public bool CallerIsUser { get; } = callerIsUser;
@@ -104,6 +105,7 @@ public sealed class FakeTargetSystem(string userSid = "S-1-5-21-9999-8888-7777-1
         _files[path] = ms.ToArray();
         _owners.Remove(path);                  // a replaced file is a new file: Windows gives it the writer as owner, no streams
         _zones.Remove(path);
+        _times.Remove(path);
         AddFolders(path);
     }
 
@@ -113,6 +115,7 @@ public sealed class FakeTargetSystem(string userSid = "S-1-5-21-9999-8888-7777-1
         _files.Remove(path);
         _owners.Remove(path);
         _zones.Remove(path);
+        _times.Remove(path);
     }
 
     public void SetOwner(string path, string sid)
@@ -128,6 +131,16 @@ public sealed class FakeTargetSystem(string userSid = "S-1-5-21-9999-8888-7777-1
         if (!_files.ContainsKey(path)) throw new FileNotFoundException($"{path} was not found.", path);
         _zones[path] = [.. content];
     }
+
+    public void SetFileTimes(string path, DateTime createdUtc, DateTime modifiedUtc)
+    {
+        Record(TargetOpKind.File, "set-times", path, true, () => { TargetRules.CheckFile(path); TargetRules.CheckTimes(createdUtc, modifiedUtc); });
+        if (!_files.ContainsKey(path)) throw new FileNotFoundException($"{path} was not found.", path);
+        _times[path] = (createdUtc, modifiedUtc);
+    }
+
+    /// <summary>The times set through <see cref="SetFileTimes"/>; null when none were (a new file has "now").</summary>
+    public (DateTime CreatedUtc, DateTime ModifiedUtc)? TimesOf(string path) => _times.TryGetValue(path, out var t) ? t : null;
 
     /// <summary>A file's content (null when there is none), its owner set through <see cref="SetOwner"/>, its Zone.Identifier.</summary>
     public byte[]? Content(string path) => _files.TryGetValue(path, out var b) ? [.. b] : null;
@@ -175,7 +188,8 @@ public sealed class FakeTargetSystem(string userSid = "S-1-5-21-9999-8888-7777-1
                 ? [($@"{k.Key.Root}\{k.Key.Key}".ToLowerInvariant(), "(key)")]
                 : k.Value.OrderBy(v => v.Key, Ci).Select(v => ($@"{k.Key.Root}\{k.Key.Key}\{v.Key}".ToLowerInvariant(), $"{v.Value.Type} {Convert.ToHexString(v.Value.Data)}")))
             .ToList(),
-        [.. _owners.Select(o => $"owner {o.Key.ToLowerInvariant()} {o.Value}"), .. _zones.Select(z => $"zone {z.Key.ToLowerInvariant()} {Convert.ToHexString(z.Value)}")]);
+        [.. _owners.Select(o => $"owner {o.Key.ToLowerInvariant()} {o.Value}"), .. _zones.Select(z => $"zone {z.Key.ToLowerInvariant()} {Convert.ToHexString(z.Value)}"),
+         .. _times.Select(t => $"times {t.Key.ToLowerInvariant()} {t.Value.Item1.Ticks} {t.Value.Item2.Ticks}")]);
 
     void Record(TargetOpKind kind, string verb, string target, bool writes, Action check)
     {

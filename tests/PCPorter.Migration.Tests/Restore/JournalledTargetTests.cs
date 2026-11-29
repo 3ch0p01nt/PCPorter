@@ -51,6 +51,7 @@ public sealed class JournalledTargetTests : IDisposable
         public void SetOwner(string path, string sid) { Before(path); fake.SetOwner(path, sid); }
         public void SetZoneIdentifier(string path, byte[] content) { Before(path); fake.SetZoneIdentifier(path, content); }
         public void ActAsCaller(CallerOperation operation) { Before(operation.Name); fake.ActAsCaller(operation); }
+        public void SetFileTimes(string path, DateTime createdUtc, DateTime modifiedUtc) { Before(path); fake.SetFileTimes(path, createdUtc, modifiedUtc); }
     }
 
     [Fact]

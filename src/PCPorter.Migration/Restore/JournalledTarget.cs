@@ -167,10 +167,18 @@ public sealed class JournalledTarget(ITargetSystem inner, RestoreJournal journal
         Change(new JournalStep(JournalStep.Zone, path), false, () => inner.SetZoneIdentifier(path, content));
     }
 
+    /// <inheritdoc cref="SetOwner"/>
+    public void SetFileTimes(string path, DateTime createdUtc, DateTime modifiedUtc)
+    {
+        TargetRules.CheckTimes(createdUtc, modifiedUtc);
+        RequireWrittenByThisRun(path);
+        Change(new JournalStep(JournalStep.Times, path), false, () => inner.SetFileTimes(path, createdUtc, modifiedUtc));
+    }
+
     void RequireWrittenByThisRun(string path)
     {
         TargetRules.CheckFile(path);
-        if (!Made().Contains(path)) throw new TargetRefusedException($"{path} was not written new by this restore; its owner and marks are left as they are.");
+        if (!Made().Contains(path)) throw new TargetRefusedException($"{path} was not written new by this restore; its owner, marks and times are left as they are.");
     }
 
     /// <summary>The files this run wrote where there was none (read from the journal once: a continued run knows them too).</summary>

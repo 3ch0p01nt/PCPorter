@@ -223,6 +223,23 @@ public abstract class TargetSystemContractTests : IDisposable
     /// <summary>Gives the current target a fixed drive with this letter.</summary>
     protected abstract void PlantDrive(char letter);
 
+    /// <summary>The creation and last-write times of a file of the current target, as set.</summary>
+    protected abstract (DateTime Created, DateTime Modified) TimesOf(string path);
+
+    [Fact]
+    public void File_times_are_set_on_a_file_to_the_tick_and_a_missing_file_is_refused()
+    {
+        var t = Create();
+        var created = new DateTime(2019, 5, 6, 7, 8, 9, DateTimeKind.Utc).AddTicks(1234567);
+        var modified = new DateTime(2024, 3, 2, 1, 0, 59, DateTimeKind.Utc).AddTicks(7654321);
+        t.WriteFile(Doc, new MemoryStream([1]));
+        t.SetFileTimes(Doc, created, modified);
+        Assert.Equal((created, modified), TimesOf(Doc));
+        Assert.Equal("set-times", Operations.Last(o => o.Writes).Verb);
+        Assert.Throws<FileNotFoundException>(() => t.SetFileTimes(@"C:\Users\bob\Documents\none.txt", created, modified));
+        Assert.Throws<TargetRefusedException>(() => t.SetFileTimes(Doc, DateTime.Now, modified));
+    }
+
     [Fact]
     public void C_and_planted_drives_exist_and_others_do_not()
     {
@@ -253,6 +270,7 @@ public sealed class FakeTargetContractTests : TargetSystemContractTests
     protected override IReadOnlyList<TargetOperation> Operations => _target!.Operations;
     protected override IReadOnlyList<CallerOperation> CallerOperations => _target!.CallerOperations;
     protected override void PlantDrive(char letter) => _target!.PlantDrive(letter);
+    protected override (DateTime Created, DateTime Modified) TimesOf(string path) => _target!.TimesOf(path)!.Value;
 }
 
 /// <summary>The real target in test mode: a temp folder and private hives; the same contract, plus what only Windows can show.</summary>
@@ -273,6 +291,12 @@ public sealed class RedirectedTargetContractTests : TargetSystemContractTests
     protected override IReadOnlyList<CallerOperation> CallerOperations => _target!.CallerOperations;
     /// <summary>A drive of the redirected target is its folder under files\.</summary>
     protected override void PlantDrive(char letter) => Directory.CreateDirectory(Path.Combine(Root, "files", letter.ToString()));
+
+    protected override (DateTime Created, DateTime Modified) TimesOf(string path)
+    {
+        var real = Path.Combine(Root, "files", path[..1], path[3..]);
+        return (File.GetCreationTimeUtc(real), File.GetLastWriteTimeUtc(real));
+    }
 
     public override void Dispose()
     {
@@ -321,6 +345,9 @@ public sealed class RedirectedTargetContractTests : TargetSystemContractTests
         Assert.Throws<TargetRefusedException>(() => t.OpenRead(Doc2));
         Assert.Throws<TargetRefusedException>(() => t.DeleteFile(Doc2));
         Assert.Throws<TargetRefusedException>(() => t.DeleteEmptyFolder(@"C:\Users\bob\Documents"));
+        var before = File.GetLastWriteTimeUtc(Path.Combine(outside, "letter.txt"));
+        Assert.Throws<TargetRefusedException>(() => t.SetFileTimes(Doc2, new DateTime(2001, 1, 1, 0, 0, 0, DateTimeKind.Utc), new DateTime(2001, 1, 1, 0, 0, 0, DateTimeKind.Utc)));
+        Assert.Equal(before, File.GetLastWriteTimeUtc(Path.Combine(outside, "letter.txt")));
         Assert.Equal([5], File.ReadAllBytes(Path.Combine(outside, "letter.txt")));
     }
 

@@ -88,7 +88,7 @@ public sealed class RestoreFileWriterTests : IDisposable
         Assert.Equal("an older move"u8.ToArray(), run.Fake.Content(@"C:\Users\dennis\Documents\letter (old PC).txt"));
         Assert.Equal("dear ann"u8.ToArray(), run.Fake.Content(@"C:\Users\dennis\Documents\letter (old PC 2).txt"));
         Assert.Contains("letter (old PC 2).txt", Assert.Single(r.Notes), StringComparison.Ordinal);
-        Assert.Equal(["write", "set-owner"], run.Fake.Writes.Select(w => w.Verb));
+        Assert.Equal(["write", "set-owner", "set-times"], run.Fake.Writes.Select(w => w.Verb));
     }
 
     [Fact]

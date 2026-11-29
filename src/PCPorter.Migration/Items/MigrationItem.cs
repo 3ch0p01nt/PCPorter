@@ -65,6 +65,11 @@ public sealed record RestoreContext(Restore.IBackupReader Backup, ITargetSystem 
     public IReadOnlyList<Restore.UserPair> Pairs { get; init; } = [];
     /// <summary>Rows Defender found a threat in (task 3.3): never restored.</summary>
     public IReadOnlySet<(string ItemId, string RelPath)> Blocked { get; init; } = new HashSet<(string, string)>();
+    /// <summary>
+    /// The verdicts on the quarantined programs the owner opted back in (<see cref="Restore.OptInCheck"/>: signed, not
+    /// revoked online, clean in Defender's scan). Only an allowed one is restored; none given: none is.
+    /// </summary>
+    public IReadOnlyList<Restore.OptInVerdict> OptIns { get; init; } = [];
 }
 
 /// <summary>A file the restore would write, against what is there: nothing, the same file, or a different one (both are kept).</summary>

@@ -103,7 +103,7 @@ public static class RestoreUndo
                            ?? throw new InvalidOperationException($"The item {s.ItemId} is not available to undo its step.");
                 item.Undo(services.Context ?? throw new InvalidOperationException("No context to undo an item's step."), new UndoRecord(s.ItemId!, s.ItemKey!, s.ItemJson!), ct);
                 break;
-            // owner, zone: on a file this run made, which its own row removes; call: the item's record undoes it
+            // owner, zone, times: on a file this run made, which its own row removes; call: the item's record undoes it
         }
     }
 }

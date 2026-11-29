@@ -175,12 +175,17 @@ public sealed class FilesItem(IFileTree? tree = null, IVolumeProbe? probe = null
             list.Add(Migration.Restore.RestorePreviews.FileStep(context, Id, e, group, label));
         }
         foreach (var q in context.Backup.Quarantine())
-            list.Add(new RestoreAction(Id, "quarantine:" + q.SourcePath, q.SourcePath, ItemJson.Write(q), false)
+        {
+            var verdict = q.OptedIn ? context.OptIns.FirstOrDefault(v => v.Row.SourcePath.Equals(q.SourcePath, StringComparison.OrdinalIgnoreCase) && v.Row.Sha256 == q.Sha256) : null;
+            list.Add(new RestoreAction(Id, QuarantineKey + q.SourcePath, q.SourcePath, ItemJson.Write(q), verdict?.Allowed == true)
             {
-                Group = QuarantineRule, GroupLabel = "Kept out: programs, scripts, macro documents and disk images", Bytes = q.Size, Locked = !q.OptedIn,
-                Reason = q.OptedIn ? "Opted in: restored only when it is still validly signed (checked online) and Defender found nothing."
-                    : $"{DescribeQuarantine(q.Reason)} Signature: {q.SignatureStatus}{(q.Signer is { } s ? $" ({s})" : "")}.",
+                Group = QuarantineRule, GroupLabel = "Kept out: programs, scripts, macro documents and disk images", Bytes = q.Size,
+                Locked = verdict?.Allowed != true,
+                Reason = !q.OptedIn ? $"{DescribeQuarantine(q.Reason)} Signature: {q.SignatureStatus}{(q.Signer is { } s ? $" ({s})" : "")}."
+                    : verdict is null ? "Opted in: restored only when it is still validly signed (checked online) and Defender found nothing."
+                    : verdict.Why,
             });
+        }
         return list;
     }
 
@@ -188,13 +193,15 @@ public sealed class FilesItem(IFileTree? tree = null, IVolumeProbe? probe = null
 
     public RestorePhase Phase => RestorePhase.Files;
 
+    public const string QuarantineKey = "quarantine:";
+
     /// <summary>
-    /// A file step through <see cref="Migration.Restore.RestoreFileWriter"/> (conflicts, owner, Mark of the Web). Opted-in
-    /// quarantined programs are not restored by this step yet (they need the online re-check's verdict).
+    /// A file step through <see cref="Migration.Restore.RestoreFileWriter"/> (conflicts, owner, Mark of the Web, times);
+    /// an opted-in quarantined program only with an allowed verdict of the online re-check (<see cref="RestoreContext.OptIns"/>).
     /// </summary>
     public ActionResult Restore(RestoreContext context, RestoreAction action, CancellationToken ct) =>
-        action.Key.StartsWith("quarantine:", StringComparison.Ordinal)
-            ? ActionResult.Failed("Programs the owner opted back in are restored after their online check, which comes in a later step.")
+        action.Key.StartsWith(QuarantineKey, StringComparison.Ordinal)
+            ? Migration.Restore.RestoreFileWriter.WriteOptedIn(context, action, ct)
             : Migration.Restore.RestoreFileWriter.Write(context, action, ct);
 
     /// <summary>Nothing of its own: the run's journal takes the files back.</summary>

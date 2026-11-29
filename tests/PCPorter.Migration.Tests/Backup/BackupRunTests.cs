@@ -146,6 +146,8 @@ public sealed class BackupRunTests : IDisposable
             Assert.NotNull(held);
             Assert.StartsWith(Path.Combine(Backup, BackupLayout.OptedInFolder), held, StringComparison.OrdinalIgnoreCase);
             Assert.Equal(tool, File.ReadAllBytes(held));
+            using (var s = reader.OpenQuarantined(rows["tool.exe"])) Assert.Equal(tool.Length, s.Length);
+            Assert.Throws<UnauthorizedAccessException>(() => reader.OpenQuarantined(rows["other.exe"]));
             Assert.Null(reader.QuarantinedFile(rows["other.exe"]));                 // not opted in
             Assert.Null(reader.QuarantinedFile(rows["unsigned.exe"]));              // opted in, not signed
         }

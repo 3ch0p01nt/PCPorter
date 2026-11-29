@@ -335,6 +335,17 @@ public sealed class RealTargetSystem : ITargetSystem, IDisposable
         fs.Write(content);
     }
 
+    /// <summary>The file's creation and last-write times; never through a link (the leaf and every folder on the way are checked).</summary>
+    public void SetFileTimes(string path, DateTime createdUtc, DateTime modifiedUtc)
+    {
+        Record(TargetOpKind.File, "set-times", path, true, () => { TargetRules.CheckFile(path); TargetRules.CheckTimes(createdUtc, modifiedUtc); });
+        var real = Map(path);
+        RefuseLinks(real, path, includeLeaf: true);
+        if (Attributes(real) is not { } a || a.HasFlag(FileAttributes.Directory)) throw new FileNotFoundException($"{path} was not found.", path);
+        File.SetCreationTimeUtc(real, DateTime.SpecifyKind(createdUtc, DateTimeKind.Utc));
+        File.SetLastWriteTimeUtc(real, DateTime.SpecifyKind(modifiedUtc, DateTimeKind.Utc));
+    }
+
     /// <summary>
     /// A fixed, ready drive (an internal disk; never a removable one such as a USB stick). Test mode: C: and every drive
     /// folder under the test root's files\ (made by the test).
