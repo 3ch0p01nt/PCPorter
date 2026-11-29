@@ -13,12 +13,16 @@ namespace PCPorter.Migration.Backup;
 /// </summary>
 public sealed class BackupStore : IDisposable
 {
-    public const int CurrentSchema = 1;
+    public const int CurrentSchema = 2;
     public const int BatchRows = 500;
     public static readonly TimeSpan BatchDelay = TimeSpan.FromSeconds(1);
 
-    /// <summary>Upgrades[i] takes a file from format i + 1 to i + 2 (none yet: format 1 is the first).</summary>
-    static readonly string[] Upgrades = [];
+    /// <summary>Upgrades[i] takes a file from format i + 1 to i + 2.</summary>
+    static readonly string[] Upgrades =
+    [
+        // 2: where a quarantined file was on the old PC (C:\Users\bob\...), not only where it was read (the plugged-in drive, a snapshot).
+        "ALTER TABLE quarantine ADD COLUMN original_path TEXT;",
+    ];
 
     static readonly string[] Tables = ["meta", "users", "entries", "quarantine", "item_payloads", "restore_runs", "restore_actions", "user_pairs"];
 
@@ -166,21 +170,29 @@ public sealed class BackupStore : IDisposable
     public List<string> PayloadKeys(string itemId) =>
         Query("SELECT key FROM item_payloads WHERE item_id = $i ORDER BY key", r => r.GetString(0), ("$i", itemId));
 
-    public void AddQuarantine(QuarantineRow q) =>
+    /// <summary>Format 2 and later keep a quarantined file's original path (<see cref="QuarantineRow.OriginalPath"/>).</summary>
+    bool HasOriginalPaths => SchemaVersion >= 2;
+
+    public void AddQuarantine(QuarantineRow q)
+    {
+        if (!HasOriginalPaths) throw new InvalidOperationException("This backup.db is too old to add to; it is upgraded when opened for writing.");
         Write("""
-            INSERT INTO quarantine(source_path, size, sha256, reason, signature_status, signer, opted_in) VALUES ($p, $sz, $h, $r, $ss, $sg, $o)
+            INSERT INTO quarantine(source_path, size, sha256, reason, signature_status, signer, opted_in, original_path) VALUES ($p, $sz, $h, $r, $ss, $sg, $o, $op)
             ON CONFLICT(source_path) DO UPDATE SET size = excluded.size, sha256 = excluded.sha256, reason = excluded.reason,
-              signature_status = excluded.signature_status, signer = excluded.signer,
+              signature_status = excluded.signature_status, signer = excluded.signer, original_path = excluded.original_path,
               opted_in = CASE WHEN quarantine.sha256 = excluded.sha256 THEN quarantine.opted_in ELSE 0 END
             """,
-            ("$p", q.SourcePath), ("$sz", q.Size), ("$h", q.Sha256), ("$r", q.Reason), ("$ss", q.SignatureStatus), ("$sg", q.Signer), ("$o", q.OptedIn));
+            ("$p", q.SourcePath), ("$sz", q.Size), ("$h", q.Sha256), ("$r", q.Reason), ("$ss", q.SignatureStatus), ("$sg", q.Signer), ("$o", q.OptedIn),
+            ("$op", q.OriginalPath));
+    }
 
     public void SetOptIn(string sourcePath, bool optedIn) =>
         Write("UPDATE quarantine SET opted_in = $o WHERE source_path = $p", ("$o", optedIn), ("$p", sourcePath));
 
     public List<QuarantineRow> Quarantine() => Query(
-        "SELECT source_path, size, sha256, reason, signature_status, signer, opted_in FROM quarantine ORDER BY source_path",
-        r => new QuarantineRow(r.GetString(0), r.GetInt64(1), r.GetString(2), r.GetString(3), r.GetString(4), r.IsDBNull(5) ? null : r.GetString(5), r.GetInt64(6) != 0));
+        "SELECT source_path, size, sha256, reason, signature_status, signer, opted_in, " + (HasOriginalPaths ? "original_path" : "NULL") + " FROM quarantine ORDER BY source_path",
+        r => new QuarantineRow(r.GetString(0), r.GetInt64(1), r.GetString(2), r.GetString(3), r.GetString(4), r.IsDBNull(5) ? null : r.GetString(5), r.GetInt64(6) != 0)
+        { OriginalPath = r.IsDBNull(7) ? null : r.GetString(7) });
 
     // ---- entries ----
 

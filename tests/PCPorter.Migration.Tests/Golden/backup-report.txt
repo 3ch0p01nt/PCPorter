@@ -37,20 +37,20 @@ Thunderbird's crash reports. | 1 | 0 bytes
 Programs and scripts kept out
 Programs, scripts, macros and disk images are listed, not copied, so nothing harmful moves. Install your apps fresh on the new PC instead.
 File | Why | Signed by | Taken along
-<olddrive>Tools\PortaTool\porta.exe | A program, script or installer. Apps are installed fresh on the new PC instead. | Not signed | No
-<olddrive>Users\Public\a.bat | A program, script or installer. Apps are installed fresh on the new PC instead. | Not signed | No
-<olddrive>Users\Public\up.exe | A program, script or installer. Apps are installed fresh on the new PC instead. | Not signed | No
-<olddrive>Users\bob\AppData\Roaming\Microsoft\Templates\Normal.dotm | An Office file that can hold macros (code that runs when it is opened). | Not signed | No
-<olddrive>Users\bob\AppData\Roaming\Thunderbird\Profiles\abcd.default\prefs.js | A program, script or installer. Apps are installed fresh on the new PC instead. | Not signed | No
-<olddrive>Users\bob\AppData\Roaming\logon.vbs | A program, script or installer. Apps are installed fresh on the new PC instead. | Not signed | No
-<olddrive>Users\bob\AppData\Roaming\vlc\party.xspf | Its content is a Windows program, although its name says otherwise. | Not signed | No
-<olddrive>Users\bob\AppData\Roaming\x7f3kq9zpw.exe | A program, script or installer. Apps are installed fresh on the new PC instead. | Not signed | No
-<olddrive>Users\bob\Documents\budget.xlsm | An Office file that can hold macros (code that runs when it is opened). | Not signed | No
-<olddrive>Users\bob\Documents\tools\clean.ps1 | A program, script or installer. Apps are installed fresh on the new PC instead. | Not signed | No
-<olddrive>Users\bob\Downloads\installer.iso | A disk image, which can hold programs that would run when it is opened. | Not signed | No
-<olddrive>Users\bob\Downloads\setup.exe | A program, script or installer. Apps are installed fresh on the new PC instead. | Not signed | No
-<olddrive>Users\bob\Music\Start\run.bat | A program, script or installer. Apps are installed fresh on the new PC instead. | Not signed | No
-<olddrive>Users\bob\Pictures\holiday.jpg | Its content is a Windows program, although its name says otherwise. | Not signed | No
+C:\Tools\PortaTool\porta.exe | A program, script or installer. Apps are installed fresh on the new PC instead. | Not signed | No
+C:\Users\Public\a.bat | A program, script or installer. Apps are installed fresh on the new PC instead. | Not signed | No
+C:\Users\Public\up.exe | A program, script or installer. Apps are installed fresh on the new PC instead. | Not signed | No
+C:\Users\bob\AppData\Roaming\Microsoft\Templates\Normal.dotm | An Office file that can hold macros (code that runs when it is opened). | Not signed | No
+C:\Users\bob\AppData\Roaming\Thunderbird\Profiles\abcd.default\prefs.js | A program, script or installer. Apps are installed fresh on the new PC instead. | Not signed | No
+C:\Users\bob\AppData\Roaming\logon.vbs | A program, script or installer. Apps are installed fresh on the new PC instead. | Not signed | No
+C:\Users\bob\AppData\Roaming\vlc\party.xspf | Its content is a Windows program, although its name says otherwise. | Not signed | No
+C:\Users\bob\AppData\Roaming\x7f3kq9zpw.exe | A program, script or installer. Apps are installed fresh on the new PC instead. | Not signed | No
+C:\Users\bob\Documents\budget.xlsm | An Office file that can hold macros (code that runs when it is opened). | Not signed | No
+C:\Users\bob\Documents\tools\clean.ps1 | A program, script or installer. Apps are installed fresh on the new PC instead. | Not signed | No
+C:\Users\bob\Downloads\installer.iso | A disk image, which can hold programs that would run when it is opened. | Not signed | No
+C:\Users\bob\Downloads\setup.exe | A program, script or installer. Apps are installed fresh on the new PC instead. | Not signed | No
+C:\Users\bob\Music\Start\run.bat | A program, script or installer. Apps are installed fresh on the new PC instead. | Not signed | No
+C:\Users\bob\Pictures\holiday.jpg | Its content is a Windows program, although its name says otherwise. | Not signed | No
 Only from the running old PC
 These cannot be read from a drive alone (Windows protects them with the old PC's sign-in). They are on the checklist.
 [To do] Browser passwords: They cannot be read from an old drive. Turn on your browser's sync on the new PC, or export them from your password manager.

@@ -43,7 +43,15 @@ public sealed record BackupEntry(string ItemId, string RelPath, string SourcePat
 public sealed record BackupUser(string OldSid, string Name, string? ProfilePath, bool Selected);
 
 /// <summary>A file listed, not copied (design 2026-11-27 section 4). Reason: extension | mz-header | macro | disk-image | shortcut | defender.</summary>
-public sealed record QuarantineRow(string SourcePath, long Size, string Sha256, string Reason, string SignatureStatus, string? Signer, bool OptedIn);
+/// <param name="SourcePath">Where the file was read (the plugged-in old drive, a snapshot, the running PC): the key of the row.</param>
+public sealed record QuarantineRow(string SourcePath, long Size, string Sha256, string Reason, string SignatureStatus, string? Signer, bool OptedIn)
+{
+    /// <summary>Where the file was on the old PC (C:\Users\bob\Downloads\setup.exe); null in a backup made before format 2.</summary>
+    public string? OriginalPath { get; init; }
+
+    /// <summary>The path to show the owner: the old PC's own path when it is known.</summary>
+    public string Shown => OriginalPath ?? SourcePath;
+}
 
 /// <summary>Another run (another PCPorter window, the CLI) has this backup open for writing.</summary>
 public sealed class BackupInUseException(string path, Exception inner)

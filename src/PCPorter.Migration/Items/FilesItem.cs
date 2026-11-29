@@ -178,7 +178,7 @@ public sealed class FilesItem(IFileTree? tree = null, IVolumeProbe? probe = null
         foreach (var q in context.Backup.Quarantine())
         {
             var verdict = q.OptedIn ? context.OptIns.FirstOrDefault(v => v.Row.SourcePath.Equals(q.SourcePath, StringComparison.OrdinalIgnoreCase) && v.Row.Sha256 == q.Sha256) : null;
-            list.Add(new RestoreAction(Id, QuarantineKey + q.SourcePath, q.SourcePath, ItemJson.Write(q), verdict?.Allowed == true)
+            list.Add(new RestoreAction(Id, QuarantineKey + q.SourcePath, q.Shown, ItemJson.Write(q), verdict?.Allowed == true)
             {
                 Group = QuarantineRule, GroupLabel = "Kept out: programs, scripts, macro documents and disk images", Bytes = q.Size,
                 Locked = verdict?.Allowed != true,

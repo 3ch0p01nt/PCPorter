@@ -33,6 +33,33 @@ public sealed class BackupReportTests : IDisposable
     }
 
     [Fact]
+    public void A_dead_drives_kept_out_files_are_listed_by_the_old_PCs_own_path_not_the_plugged_in_drive()
+    {
+        _f.BackUp();
+        var drive = _f.OldDriveRoot.TrimEnd('\\');
+        var html = Page();
+        using var reader = new FolderBackupReader(_f.Backup);
+        var rows = reader.Quarantine();
+        Assert.NotEmpty(rows);
+        foreach (var q in rows)
+        {
+            Assert.StartsWith(drive, q.SourcePath, StringComparison.OrdinalIgnoreCase);                          // read from the plugged-in drive
+            Assert.StartsWith(@"C:\", q.OriginalPath, StringComparison.Ordinal);                                    // kept as the old PC had it
+            Assert.Equal(_f.OldDriveRoot + q.OriginalPath![3..], q.SourcePath, StringComparer.OrdinalIgnoreCase);
+            Assert.Contains(System.Net.WebUtility.HtmlEncode(q.OriginalPath), html, StringComparison.Ordinal);
+            Assert.DoesNotContain(System.Net.WebUtility.HtmlEncode(q.SourcePath), html, StringComparison.OrdinalIgnoreCase);
+        }
+        var setup = rows.Single(q => q.OriginalPath!.EndsWith(@"\Downloads\setup.exe", StringComparison.Ordinal));
+        Assert.Equal(@"C:\Users\bob\Downloads\setup.exe", setup.OriginalPath);
+
+        // The review on the new PC shows the same path.
+        var context = new global::PCPorter.Migration.Items.RestoreContext(reader, new TestKit.FakeTargetSystem(MoveFixture.Me));
+        var kept = new global::PCPorter.Migration.Items.FilesItem().Preview(context, default).Where(a => a.Key.StartsWith(global::PCPorter.Migration.Items.FilesItem.QuarantineKey, StringComparison.Ordinal)).ToList();
+        Assert.Contains(kept, a => a.Label == @"C:\Users\bob\Downloads\setup.exe");
+        Assert.DoesNotContain(kept, a => a.Label.StartsWith(drive, StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
     public void Made_again_from_backup_db_alone_it_shows_the_same_verify_result_and_deleted_secrets_as_deleted()
     {
         _f.BackUp();

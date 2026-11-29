@@ -103,7 +103,7 @@ public static class BackupReport
         {
             h.Append("<h3>Programs and scripts kept out</h3><p>Programs, scripts, macros and disk images are listed, not copied, so nothing harmful moves. Install your apps fresh on the new PC instead.</p>");
             Table(h, ["File", "Why", "Signed by", "Taken along"],
-                quarantine.Take(MaxRows).Select(q => (IReadOnlyList<string?>)[q.SourcePath, QuarantineWhy(q.Reason), q.Signer ?? "Not signed", q.OptedIn ? "Yes (you picked it)" : "No"]));
+                quarantine.Take(MaxRows).Select(q => (IReadOnlyList<string?>)[q.Shown, QuarantineWhy(q.Reason), q.Signer ?? "Not signed", q.OptedIn ? "Yes (you picked it)" : "No"]));
             if (More(quarantine.Count, MaxRows, "backup.db") is { } more) h.Append($"<p class=\"muted\">{E(more)}</p>");
         }
         foreach (var f in summary?.Finds.Where(f => f.StoredAt is null) ?? [])

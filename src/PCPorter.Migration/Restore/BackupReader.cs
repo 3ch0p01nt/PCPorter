@@ -150,7 +150,7 @@ public sealed class OldDriveReader : IBackupReader
                 var rows = new List<BackupEntry>();
                 foreach (var root in source.Roots)
                     foreach (var e in enumerator.Enumerate(root, ct))
-                        rows.Add(Screen(e, source.Reader, store, signatures));
+                        rows.Add(Screen(e, root.OriginalOf(e.RelPath), source.Reader, store, signatures));
                 store.UpsertPlanned(rows);
 
                 var context = new BackupContext(source.OldPc, source, staging, rules, excludes, time) { WorkFolder = Path.Combine(staging, "work") };
@@ -177,7 +177,7 @@ public sealed class OldDriveReader : IBackupReader
     }
 
     /// <summary>A walked row as the backup would leave it: files the copy would take are restorable, programs are quarantined.</summary>
-    static BackupEntry Screen(BackupEntry e, ISourceReader reader, BackupStore store, ISignatureChecker signatures)
+    static BackupEntry Screen(BackupEntry e, string? originalPath, ISourceReader reader, BackupStore store, ISignatureChecker signatures)
     {
         if (e.Status == EntryStatus.Skipped || e.Kind != EntryKind.File) return e;
         var reason = QuarantineRules.Classify(Path.GetFileName(e.RelPath), []);         // by name: as the copier, before reading
@@ -200,7 +200,8 @@ public sealed class OldDriveReader : IBackupReader
             if (reason == QuarantineReason.None) return e with { Status = EntryStatus.Failed, Error = x.Message };
         }
         var signature = signatures.Check(e.SourcePath);
-        store.AddQuarantine(new QuarantineRow(e.SourcePath, e.Size, sha, QuarantineRules.Code(reason), signature.Status.ToString().ToLowerInvariant(), signature.Signer, false));
+        store.AddQuarantine(new QuarantineRow(e.SourcePath, e.Size, sha, QuarantineRules.Code(reason), signature.Status.ToString().ToLowerInvariant(), signature.Signer, false)
+            { OriginalPath = originalPath });
         return e with { Status = EntryStatus.Skipped, Error = Copier.QuarantinePrefix + QuarantineRules.Describe(reason) };
     }
 

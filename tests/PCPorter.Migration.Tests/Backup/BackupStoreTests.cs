@@ -46,11 +46,12 @@ public sealed class BackupStoreTests : IDisposable
     }
 
     [Fact]
-    public void A_new_file_has_schema_1_every_table_and_wal()
+    public void A_new_file_has_the_current_schema_every_table_and_wal()
     {
         using var store = BackupStore.Open(DbPath);
-        Assert.Equal(1, store.SchemaVersion);
-        Assert.Equal(1, BackupStore.CurrentSchema);
+        Assert.Equal(2, store.SchemaVersion);
+        Assert.Equal(2, BackupStore.CurrentSchema);
+        Assert.Equal(1, ScalarOnSecondConnection("SELECT count(*) FROM pragma_table_info('quarantine') WHERE name = 'original_path'"));
         foreach (var table in new[] { "meta", "users", "entries", "quarantine", "item_payloads", "restore_runs", "restore_actions", "user_pairs" })
             Assert.Equal(1, ScalarOnSecondConnection($"SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = '{table}'"));
         Assert.Equal("wal", store.JournalMode);
@@ -273,7 +274,7 @@ public sealed class BackupStoreTests : IDisposable
     [Fact]
     public void Upgrades_run_in_order_each_in_its_own_transaction()
     {
-        using (var store = BackupStore.Open(DbPath)) store.UpsertPlanned([File("a.txt")]);
+        using (var store = BackupStore.Open(DbPath, null, [])) store.UpsertPlanned([File("a.txt")]);          // a format 1 file
 
         // A broken upgrade leaves the file as it was.
         Assert.ThrowsAny<SqliteException>(() => BackupStore.Open(DbPath, null, ["ALTER TABLE entries ADD COLUMN extra TEXT; THIS IS NOT SQL;"]));
@@ -287,6 +288,54 @@ public sealed class BackupStoreTests : IDisposable
         }
         Assert.Equal(1, ScalarOnSecondConnection("SELECT count(*) FROM pragma_table_info('entries') WHERE name = 'extra'"));
         Assert.Equal(1, ScalarOnSecondConnection("SELECT count(*) FROM sqlite_master WHERE name = 'v3_table'"));
+    }
+
+    [Fact]
+    public void A_format_1_backup_keeps_its_quarantine_list_and_new_rows_keep_the_old_PCs_path()
+    {
+        const string read = @"E:\Users\bob\Downloads\setup.exe", original = @"C:\Users\bob\Downloads\setup.exe";
+        using (var c = new SqliteConnection($"Data Source={DbPath};Pooling=False"))
+        {
+            c.Open();
+            using var cmd = c.CreateCommand();      // format 1, as PCPorter wrote it before the original path was kept
+            cmd.CommandText = """
+                CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
+                CREATE TABLE users(old_sid TEXT PRIMARY KEY, name TEXT NOT NULL, profile_path TEXT, selected INTEGER NOT NULL);
+                CREATE TABLE entries(id INTEGER PRIMARY KEY, item_id TEXT NOT NULL, rel_path TEXT NOT NULL, stored_path TEXT, name_note TEXT,
+                  source_path TEXT NOT NULL, kind TEXT NOT NULL, size INTEGER NOT NULL, ctime_utc INTEGER NOT NULL, mtime_utc INTEGER NOT NULL,
+                  atime_utc INTEGER NOT NULL, attrs INTEGER NOT NULL, hash_xx3 TEXT, link_target TEXT, hardlink_group TEXT,
+                  has_sidecar INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL, error TEXT, UNIQUE(item_id, rel_path));
+                CREATE TABLE quarantine(id INTEGER PRIMARY KEY, source_path TEXT NOT NULL UNIQUE, size INTEGER NOT NULL, sha256 TEXT NOT NULL,
+                  reason TEXT NOT NULL, signature_status TEXT NOT NULL, signer TEXT, opted_in INTEGER NOT NULL DEFAULT 0);
+                CREATE TABLE item_payloads(item_id TEXT NOT NULL, key TEXT NOT NULL, json TEXT NOT NULL, PRIMARY KEY(item_id, key));
+                CREATE TABLE restore_runs(run_id TEXT PRIMARY KEY, started_utc INTEGER NOT NULL, finished_utc INTEGER, target_pc TEXT,
+                  status TEXT NOT NULL, restore_point_seq INTEGER);
+                CREATE TABLE restore_actions(run_id TEXT NOT NULL, seq INTEGER NOT NULL, item_id TEXT NOT NULL, action_json TEXT NOT NULL,
+                  status TEXT NOT NULL, error TEXT, undo_json TEXT, PRIMARY KEY(run_id, seq));
+                CREATE TABLE user_pairs(run_id TEXT NOT NULL, old_sid TEXT NOT NULL, new_sid TEXT, mode TEXT NOT NULL, PRIMARY KEY(run_id, old_sid));
+                INSERT INTO quarantine(source_path, size, sha256, reason, signature_status) VALUES ('E:\old.exe', 1, 'aa', 'extension', 'unsigned');
+                PRAGMA user_version = 1;
+                """;
+            cmd.ExecuteNonQuery();
+        }
+        using (var old = BackupStore.OpenReadOnly(DbPath))          // a reader of an old backup: no original path, the read path is shown
+        {
+            var row = Assert.Single(old.Quarantine());
+            Assert.Null(row.OriginalPath);
+            Assert.Equal(@"E:\old.exe", row.Shown);
+        }
+        using (var store = BackupStore.Open(DbPath))                 // a top-up upgrades it
+        {
+            Assert.Equal(2, store.SchemaVersion);
+            store.AddQuarantine(new QuarantineRow(read, 3, "bb", "extension", "unsigned", null, false) { OriginalPath = original });
+        }
+        using var reader = BackupStore.OpenReadOnly(DbPath);
+        var rows = reader.Quarantine();
+        Assert.Equal(2, rows.Count);
+        Assert.Null(rows.Single(r => r.SourcePath == @"E:\old.exe").OriginalPath);
+        var added = rows.Single(r => r.SourcePath == read);
+        Assert.Equal(original, added.OriginalPath);
+        Assert.Equal(original, added.Shown);
     }
 
     /// <summary>A clock whose one-shot timers fire only when the test says so.</summary>

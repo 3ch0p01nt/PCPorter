@@ -217,7 +217,7 @@ public sealed class BackupRun(BackupRunOptions options)
         catch (Exception x) when (x is IOException or UnauthorizedAccessException) { }
         var signature = options.Signatures.Check(e.SourcePath);
         store.AddQuarantine(new QuarantineRow(e.SourcePath, e.Size, sha, Quarantine.QuarantineRules.Code(reason),
-            signature.Status.ToString().ToLowerInvariant(), signature.Signer, false));
+            signature.Status.ToString().ToLowerInvariant(), signature.Signer, false) { OriginalPath = BackupRoot.OriginalOf(options.Roots, e.RelPath) });
     }
 
     /// <summary>

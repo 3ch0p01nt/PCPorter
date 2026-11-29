@@ -53,7 +53,7 @@ public sealed class BackupReaderTests : IDisposable
             : e.Error?.StartsWith(Copier.QuarantinePrefix, StringComparison.Ordinal) == true ? "quarantine" : e.Status.ToString()))
         .Order(StringComparer.Ordinal).ToList();
 
-    static List<string> QuarantineList(IBackupReader r) => r.Quarantine().Select(q => $"{q.SourcePath} {q.Reason} {q.Sha256} {q.Size}").ToList();
+    static List<string> QuarantineList(IBackupReader r) => r.Quarantine().Select(q => $"{q.SourcePath} {q.OriginalPath} {q.Reason} {q.Sha256} {q.Size}").ToList();
 
     static byte[] Bytes(Stream s)
     {
@@ -83,6 +83,7 @@ public sealed class BackupReaderTests : IDisposable
             Assert.Empty(direct.Notes);
             Assert.Equal(plan, Plan(direct));
             Assert.Equal(QuarantineList(folder), QuarantineList(direct));
+            Assert.All(direct.Quarantine(), q => Assert.StartsWith(@"C:\Users\", q.OriginalPath, StringComparison.Ordinal));   // the old PC's path, not the drive's
             Assert.Equal(folder.Payload(MigrationIds.Files, FilesItem.PayloadKey), direct.Payload(MigrationIds.Files, FilesItem.PayloadKey));
             Assert.Equal(folder.Users(), direct.Users());
 

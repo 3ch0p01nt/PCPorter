@@ -20,6 +20,10 @@ public sealed record BackupRoot(string ReadPath, string RelPrefix, RootKind Kind
         if (!relPath.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) || (relPath.Length > prefix.Length && relPath[prefix.Length] != '\\')) return null;
         return (OriginalPath ?? ReadPath).TrimEnd('\\') + relPath[prefix.Length..];
     }
+
+    /// <summary>Where a row was on the old PC, from the root that holds it (the longest prefix wins); null when none does.</summary>
+    public static string? OriginalOf(IEnumerable<BackupRoot> roots, string relPath) =>
+        roots.OrderByDescending(r => r.RelPrefix.Trim('\\').Length).Select(r => r.OriginalOf(relPath)).FirstOrDefault(p => p is not null);
 }
 
 /// <summary>
