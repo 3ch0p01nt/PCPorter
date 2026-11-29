@@ -30,6 +30,8 @@ public static class RestorePages
         Page(MoveFiles.Migration, () => PCPorter.Reports.ReportKit.Write(runFolder, MoveFiles.Migration, MigrationReport.Render(journal, runId, facts)));
         if (checklist is not null)
             Page(MoveFiles.Checklist, () => PCPorter.Reports.ReportKit.Write(runFolder, MoveFiles.Checklist, ChecklistPage.RenderChecklist(checklist, RestoreRuns.BackupIdOf(backup))));
+        Page(MoveFiles.BeforeYouWipe, () => PCPorter.Reports.ReportKit.Write(runFolder, MoveFiles.BeforeYouWipe,
+            BeforeYouWipe.Render(BeforeYouWipe.FactsOf(journal, backup, miss), RestoreRuns.BackupIdOf(backup))));
         return new(written, problems);
     }
 

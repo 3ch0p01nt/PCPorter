@@ -100,7 +100,7 @@ public static partial class MovePageRules
         var start = html.IndexOf("<main", StringComparison.Ordinal);
         var s = StyleOrScript().Replace(start >= 0 ? html[start..] : html, "");
         s = Chip().Replace(s, m => $"[{m.Groups[1].Value}] ");
-        s = Box().Replace(s, "[ ] ");
+        s = Box().Replace(s, m => m.Value.Contains(" checked", StringComparison.Ordinal) ? "[x] " : "[ ] ");
         s = s.Replace("</b><p>", "</b>: <p>", StringComparison.Ordinal);
         s = BlockEnd().Replace(s, "\n");
         s = CellEnd().Replace(s, " | ");

@@ -1,0 +1,41 @@
+i
+PCPorter
+Before you wipe the old PC
+Wiping cannot be undone. Go through these steps first; the ones PCPorter could check are ticked already.
+10 steps
+2 already done
+Tick each step when it is done; this browser remembers the ticks.
+First, make sure everything moved
+[x] [Done] The backup is checked
+Every copy on the backup drive was read back and matched the old PC.
+[ ] Everything you need is on the new PC
+Open your important files, mail and apps on the new PC, and run "Did we miss anything?" in PCPorter.
+Accounts and licences
+[ ] Passkeys and Windows Hello are set up on the new PC
+They cannot move: set up Windows Hello on the new PC and add a passkey for it in each account that uses passkeys. Then remove the old PC from those accounts.
+Open the setting
+[ ] Authenticator codes
+If an authenticator app or security key was set up on the old PC, move it to your phone or the new PC first.
+[x] [Done] Browser passwords are on the new PC
+Your exported browser passwords were imported on the new PC.
+[ ] Sign the old PC out of Office and Microsoft 365
+So its licence seat is free.
+https://account.microsoft.com/services
+[ ] Remove the old PC from your Microsoft account
+Its device list (Find my device, Store installs) should show only the PCs you still use.
+https://account.microsoft.com/devices
+Keys and the backup
+[ ] Your BitLocker recovery key is saved
+Keep the old drive's recovery key until you are sure everything moved.
+https://aka.ms/myrecoverykey
+[ ] The secrets folder is deleted from the backup drive
+It holds Wi-Fi passwords and keys that anyone with the drive could read: delete it in PCPorter once everything works.
+[ ] Keep the backup drive for a while
+Keep it (somewhere safe) for a few weeks, in case something turns out to be missing.
+How to reset the old PC
+On the old PC: Settings > System > Recovery > Reset this PC, then Remove everything.
+Under Additional settings, turn on Clean data (also called "clean the drive"), so your files cannot be read back.
+Follow the steps; the PC restarts a few times. When it shows the first setup screen, it is ready for its new owner. Do not sign in.
+SSD or hard disk? On an SSD the reset with Clean data is quick and enough. On a hard disk (HDD) Clean data writes over the whole drive and can take several hours: let it finish, on mains power.
+If the old PC does not start any more, keep its drive or have it destroyed; a dead drive still holds your files.
+Made by PCPorter. Nothing was sent anywhere; this page needs no internet.
