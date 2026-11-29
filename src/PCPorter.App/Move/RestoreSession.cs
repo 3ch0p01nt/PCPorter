@@ -90,6 +90,12 @@ public sealed class RestoreSession : IDisposable
             Accounts = _tools.Accounts();
             Pairs = UserPairing.Default(_reader, Accounts, _target, _tools.Cloud);
         }
+        // Its users or the files item's payload are damaged (a stranger's or tampered backup.db): refused like a file that is not a backup.
+        catch (Exception e) when (e is InvalidDataException or System.Text.Json.JsonException)
+        {
+            Dispose();
+            throw new Core.SourceRejectedException($"The backup was not read: {e.Message}");
+        }
         catch
         {
             Dispose();

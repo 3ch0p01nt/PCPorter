@@ -122,21 +122,57 @@ public sealed class BackupStore : IDisposable
     /// replayed), hardened by <see cref="UntrustedSqlite"/>, every table checked to be a plain table, and only our tables
     /// readable. Writes fail.
     /// </summary>
-    /// <exception cref="InvalidDataException">Not a PCPorter backup, or tampered with.</exception>
+    /// <exception cref="InvalidDataException">Not a PCPorter backup (not even SQLite, cut short, without our tables and columns), or tampered with.</exception>
     public static BackupStore OpenReadOnly(string path)
     {
         var uri = new Uri(Path.GetFullPath(path)).AbsoluteUri + "?mode=ro&immutable=1";
-        var conn = UntrustedSqlite.Open(new SqliteConnectionStringBuilder { DataSource = uri, Mode = SqliteOpenMode.ReadOnly }, UntrustedSqlite.BudgetFor(path));
+        SqliteConnection conn;
+        try { conn = UntrustedSqlite.Open(new SqliteConnectionStringBuilder { DataSource = uri, Mode = SqliteOpenMode.ReadOnly }, UntrustedSqlite.BudgetFor(path)); }
+        catch (SqliteException e) { throw NotABackup(e); }
         try
         {
             int v = Version(conn);
             if (v > CurrentSchema) throw new BackupTooNewException(v);
             if (v < 1) throw new InvalidDataException("This file is not a PCPorter backup (backup.db has no backup format).");
             if (UntrustedSqlite.NotPlainTable(conn, Tables) is { } why) throw new InvalidDataException($"The backup was not read: {why}.");
+            if (MissingColumn(conn, v) is { } missing) throw new InvalidDataException($"This file is not a PCPorter backup, or it is damaged: {missing}.");
             UntrustedSqlite.AllowOnly(conn, Tables);
             return new BackupStore(conn, v, readOnly: true, null);
         }
+        catch (SqliteException e) { conn.Dispose(); throw NotABackup(e); }
         catch { conn.Dispose(); throw; }
+    }
+
+    static InvalidDataException NotABackup(Exception e) =>
+        new($"This file is not a PCPorter backup, or it is damaged (backup.db: {e.Message}).", e);
+
+    /// <summary>The columns a read-only store reads, per table (original_path from format 2).</summary>
+    static readonly (string Table, string[] Columns)[] ReadColumns =
+    [
+        ("meta", ["key", "value"]),
+        ("users", ["old_sid", "name", "profile_path", "selected"]),
+        ("entries", EntryColumns.Split(", ")),
+        ("quarantine", ["source_path", "size", "sha256", "reason", "signature_status", "signer", "opted_in", "original_path"]),
+        ("item_payloads", ["item_id", "key", "json"]),
+    ];
+
+    /// <summary>Why a stranger's file lacks a table or column the reads need (so it is refused when opened, not at the first read); null when none is missing.</summary>
+    static string? MissingColumn(SqliteConnection conn, int version)
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT name FROM pragma_table_info($t)";
+        var table = cmd.Parameters.Add("$t", SqliteType.Text);
+        foreach (var (name, columns) in ReadColumns)
+        {
+            table.Value = name;
+            var have = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            using (var r = cmd.ExecuteReader())
+                while (r.Read()) if (!r.IsDBNull(0)) have.Add(r.GetString(0));
+            if (have.Count == 0) return $"it has no \"{name}\" table";
+            if (columns.FirstOrDefault(c => !have.Contains(c) && !(c == "original_path" && version < 2)) is { } column)
+                return $"its \"{name}\" table has no \"{column}\" column";
+        }
+        return null;
     }
 
     internal string JournalMode { get { lock (_gate) return Convert.ToString(Scalar("PRAGMA journal_mode"), CultureInfo.InvariantCulture)!; } }
@@ -372,19 +408,41 @@ public sealed class BackupStore : IDisposable
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            using var cmd = Command(sql, args);
-            using var r = cmd.ExecuteReader();
-            var list = new List<T>();
-            while (r.Read()) list.Add(read(r));
-            return list;
+            return Rows(() =>
+            {
+                using var cmd = Command(sql, args);
+                using var r = cmd.ExecuteReader();
+                var list = new List<T>();
+                while (r.Read()) list.Add(read(r));
+                return list;
+            });
         }
     }
 
     object? Scalar(string sql, params (string Name, object? Value)[] args)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        using var cmd = Command(sql, args);
-        return cmd.ExecuteScalar();
+        return Rows(() =>
+        {
+            using var cmd = Command(sql, args);
+            return cmd.ExecuteScalar();
+        });
+    }
+
+    /// <summary>
+    /// A read. A stranger's backup.db (read-only) can hold anything in its rows: a NULL in a NOT NULL column, an unknown
+    /// kind or status, times out of range, a value over the size cap, a damaged page. That is a bad backup
+    /// (<see cref="InvalidDataException"/>, which the review and the run report per item), not a crash.
+    /// </summary>
+    T Rows<T>(Func<T> read)
+    {
+        if (!IsReadOnly) return read();
+        try { return read(); }
+        catch (Exception e) when (e is SqliteException or InvalidCastException or FormatException or OverflowException or ArgumentException
+                                      || e is InvalidOperationException and not ObjectDisposedException)
+        {
+            throw new InvalidDataException($"The backup could not be read; backup.db is damaged or was not made by PCPorter ({e.Message}).", e);
+        }
     }
 
     SqliteCommand Command(string sql, (string Name, object? Value)[] args)

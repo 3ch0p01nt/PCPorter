@@ -36,12 +36,19 @@ public sealed partial class UndoStore(string folder)
     public Stream Open(string name) =>
         new FileStream(Path.Combine(Folder, Check(name)), FileMode.Open, FileAccess.Read, FileShare.Read);
 
+    /// <exception cref="InvalidDataException">Not a copy name this store gives out, or a damaged copy (undo reports it for that row).</exception>
     public TargetValue ReadValue(string name)
     {
         using var s = Open(name);
-        var v = JsonSerializer.Deserialize<ValueJson>(s) ?? throw new InvalidDataException("An empty undo copy.");
-        return new TargetValue(v.Type, v.Data);
+        try
+        {
+            var v = JsonSerializer.Deserialize<ValueJson>(s, Json) ?? throw new InvalidDataException("An empty undo copy.");
+            return new TargetValue(v.Type, v.Data);
+        }
+        catch (JsonException e) { throw new InvalidDataException($"The undo copy {name} is damaged ({e.Message}).", e); }
     }
+
+    static readonly JsonSerializerOptions Json = new() { RespectNullableAnnotations = true, TypeInfoResolver = Core.Security.UntrustedJson.Resolver() };
 
     /// <summary>Removes every copy (after the run is undone, or when the owner keeps the move).</summary>
     public void Delete()

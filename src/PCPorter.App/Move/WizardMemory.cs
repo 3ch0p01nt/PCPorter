@@ -73,7 +73,15 @@ public sealed record WizardState(string Wizard, int Step)
 /// </summary>
 public sealed class WizardMemory(string file)
 {
-    static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
+    // Read back strictly: a null list, a null pick or a missing field is a broken file (forgotten), not a crash at start-up.
+    static readonly JsonSerializerOptions Json = new()
+    {
+        WriteIndented = true, RespectNullableAnnotations = true,
+        TypeInfoResolver = Core.Security.UntrustedJson.Resolver(), Converters = { Core.Security.UntrustedJson.NoNullElements },
+    };
+
+    /// <summary>The file holds a few paths and picks; a larger one is not read.</summary>
+    const long MaxBytes = 1 << 20;
 
     public string File => file;
 
@@ -85,8 +93,9 @@ public sealed class WizardMemory(string file)
         try
         {
             if (!System.IO.File.Exists(file)) return null;
-            var state = JsonSerializer.Deserialize<WizardState>(System.IO.File.ReadAllText(file), Json);
-            if (state is { Wizard: WizardState.Backup or WizardState.Restore }) return state;
+            if (new FileInfo(file).Length <= MaxBytes
+                && JsonSerializer.Deserialize<WizardState>(System.IO.File.ReadAllText(file), Json) is { Wizard: WizardState.Backup or WizardState.Restore } state)
+                return state;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or NotSupportedException)
         {

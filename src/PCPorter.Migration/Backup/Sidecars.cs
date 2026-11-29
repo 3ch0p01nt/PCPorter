@@ -58,12 +58,22 @@ public static class Sidecars
         return Read(s);
     }
 
+    /// <summary>The largest sidecar read back (a few kept streams of up to <see cref="MaxStreamBytes"/>, as base64); real ones are tiny.</summary>
+    public const int MaxReadBytes = 64 << 20;
+
     /// <summary>A sidecar as the restore reads it from a backup (through the reader, confined to the backup).</summary>
-    /// <exception cref="JsonException">Not a sidecar.</exception>
+    /// <exception cref="JsonException">Not a sidecar (garbage, a wrong shape, a null where none belongs).</exception>
+    /// <exception cref="InvalidDataException">Larger than <see cref="MaxReadBytes"/>, or a stream's data is not base64.</exception>
     public static FileMetadata Read(Stream stream)
     {
-        var j = JsonSerializer.Deserialize<SidecarJson>(stream, Options) ?? throw new InvalidDataException("Empty sidecar.");
-        return new FileMetadata(j.Sddl, (j.Streams ?? []).Select(s => new AltStream(s.Name, s.Size, s.Data is null ? null : Convert.FromBase64String(s.Data))).ToList());
+        if (stream.CanSeek && stream.Length - stream.Position > MaxReadBytes) throw new InvalidDataException("The sidecar is too large.");
+        using var ms = new MemoryStream();
+        var buffer = new byte[16 * 1024];
+        for (int n; (n = stream.Read(buffer)) > 0; ms.Write(buffer, 0, n))
+            if (ms.Length + n > MaxReadBytes) throw new InvalidDataException("The sidecar is too large.");
+        var j = JsonSerializer.Deserialize<SidecarJson>(ms.GetBuffer().AsSpan(0, (int)ms.Length), Options) ?? throw new InvalidDataException("Empty sidecar.");
+        try { return new FileMetadata(j.Sddl, (j.Streams ?? []).Select(s => new AltStream(s.Name, s.Size, s.Data is null ? null : Convert.FromBase64String(s.Data))).ToList()); }
+        catch (FormatException e) { throw new InvalidDataException($"A stream in the sidecar is damaged: {e.Message}", e); }
     }
 
     /// <summary>True when the ACL is more than what the folder passes down: a protected DACL, no DACL, or an ACE set on the file itself.</summary>
@@ -76,7 +86,12 @@ public static class Sidecars
         return false;
     }
 
-    static readonly JsonSerializerOptions Options = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower, WriteIndented = true };
+    static readonly JsonSerializerOptions Options = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower, WriteIndented = true,
+        // A sidecar read back comes from the backup: "streams": [null] or a stream without a name is a bad sidecar.
+        RespectNullableAnnotations = true, TypeInfoResolver = Core.Security.UntrustedJson.Resolver(), Converters = { Core.Security.UntrustedJson.NoNullElements },
+    };
 
     sealed record SidecarJson(int Version, string? Sddl, List<StreamJson>? Streams);
     sealed record StreamJson(string Name, long Size, string? Data);

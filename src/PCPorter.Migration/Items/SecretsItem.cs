@@ -398,15 +398,12 @@ public sealed class SecretsItem(IProcessRunner? processes = null, ICertificateEx
         return Path.GetRelativePath(Path.GetDirectoryName(secrets)!, target);
     }
 
-    static readonly XmlReaderSettings Safe = new() { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, MaxCharactersInDocument = MaxXmlBytes };
-
     /// <summary>A WLAN profile's name, authentication and whether it holds a key; null when it is not a WLAN profile.</summary>
     static (string Name, string? Authentication, bool HasKey)? Wlan(byte[] xml)
     {
         try
         {
-            var doc = new XmlDocument { XmlResolver = null };
-            using (var reader = XmlReader.Create(new MemoryStream(xml), Safe)) doc.Load(reader);
+            var doc = Core.Security.UntrustedXml.Load(xml, preserveWhitespace: false, MaxXmlBytes);
             if (doc.DocumentElement is not { LocalName: "WLANProfile" } root) return null;
             var name = Child(root, "name")?.InnerText.Trim();
             if (string.IsNullOrEmpty(name)) return null;
@@ -421,8 +418,7 @@ public sealed class SecretsItem(IProcessRunner? processes = null, ICertificateEx
     {
         try
         {
-            var doc = new XmlDocument { XmlResolver = null, PreserveWhitespace = true };
-            using (var reader = XmlReader.Create(new MemoryStream(xml), Safe)) doc.Load(reader);
+            var doc = Core.Security.UntrustedXml.Load(xml, preserveWhitespace: true, MaxXmlBytes);      // at most 64 levels: Save costs depth squared
             foreach (var key in doc.GetElementsByTagName("*").OfType<XmlElement>().Where(e => e.LocalName == "sharedKey").ToList())
                 key.ParentNode!.RemoveChild(key);
             using var ms = new MemoryStream();

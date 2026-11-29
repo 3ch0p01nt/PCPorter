@@ -251,8 +251,14 @@ public static class RestoreRuns
         {
             var id = Path.GetFileName(dir);
             if (!RestorePaths.IsRunId(id) || !File.Exists(Path.Combine(dir, RestoreJournal.FileName))) continue;
-            using var j = RestoreJournal.Open(dir);
-            list.Add(new RunInfo(id, j.Meta("backup"), j.State, j.Meta("started_utc")) { WaitingForSignIn = j.State == RunState.Pending && j.Meta(SignOutFirst.WaitingMeta) == "signin" });
+            // A journal of a newer PCPorter, or a damaged one, cannot be continued or undone here: not listed, so it
+            // never stops the start-up, the Move page or the other runs from being read.
+            try
+            {
+                using var j = RestoreJournal.Open(dir);
+                list.Add(new RunInfo(id, j.Meta("backup"), j.State, j.Meta("started_utc")) { WaitingForSignIn = j.State == RunState.Pending && j.Meta(SignOutFirst.WaitingMeta) == "signin" });
+            }
+            catch (Exception e) when (e is InvalidDataException or Microsoft.Data.Sqlite.SqliteException) { }
         }
         return list;
     }

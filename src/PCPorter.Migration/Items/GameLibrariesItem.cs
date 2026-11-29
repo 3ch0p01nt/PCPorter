@@ -10,6 +10,8 @@ namespace PCPorter.Migration.Items;
 /// <summary>A file kept byte for byte (base64), so the restore can put it back exactly.</summary>
 public sealed record KeptFile(string Name, string Data)
 {
+    /// <summary>The bytes (not written: <see cref="Data"/> holds them; decoding a stranger's bad base64 throws <see cref="FormatException"/>).</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
     public byte[] Bytes => Convert.FromBase64String(Data);
 }
 

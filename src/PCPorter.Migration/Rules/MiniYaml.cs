@@ -22,22 +22,29 @@ public static class MiniYaml
     public const int MaxDepth = 16;
     public const int MaxNodes = 5_000_000;
 
-    sealed record Line(int Number, int Indent, string Text);
+    readonly record struct Line(int Number, int Indent, string Text);
 
     /// <exception cref="InvalidDataException">Not in the supported subset.</exception>
     public static YamlNode Parse(string text)
     {
         var lines = new List<Line>();
         int number = 0;
-        foreach (var raw in text.Split('\n'))
+        // Line by line without splitting the whole text first, and blank lines without a string each: a manifest of
+        // short lines stops at the node cap (every kept line makes at least one node) after reading only that many.
+        for (int start = 0; start <= text.Length; )
         {
+            int end = text.IndexOf('\n', start);
+            if (end < 0) end = text.Length;
+            var raw = text.AsSpan(start, end - start).TrimEnd('\r');
+            start = end + 1;
             number++;
-            var line = raw.TrimEnd('\r');
-            if (number == 1 && line.StartsWith('﻿')) line = line[1..];
-            if (line.Contains('\t')) throw Bad(number, "tabs are not allowed");
-            var content = StripComment(line, number).TrimEnd();
+            if (number == 1 && raw.Length > 0 && raw[0] == (char)0xFEFF) raw = raw[1..];
+            if (raw.Contains('\t')) throw Bad(number, "tabs are not allowed");
+            if (raw.IsWhiteSpace()) continue;
+            var content = StripComment(raw.ToString(), number).TrimEnd();
             if (content.Length == 0) continue;
             if (content is "---" or "...") { if (lines.Count == 0) continue; throw Bad(number, "more than one document"); }
+            if (lines.Count == MaxNodes) throw new InvalidDataException($"The file has more than {MaxNodes:N0} entries.");
             int indent = content.Length - content.TrimStart(' ').Length;
             lines.Add(new Line(number, indent, content.TrimStart(' ')));
         }

@@ -60,7 +60,11 @@ public sealed class RestoreJournal : IDisposable
     readonly SqliteConnection _conn;
     readonly Lock _gate = new();
 
-    static readonly JsonSerializerOptions Json = new() { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull };
+    static readonly JsonSerializerOptions Json = new()
+    {
+        DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull,
+        RespectNullableAnnotations = true, TypeInfoResolver = Core.Security.UntrustedJson.Resolver(), Converters = { Core.Security.UntrustedJson.NoNullElements },
+    };
 
     RestoreJournal(SqliteConnection conn) => _conn = conn;
 
@@ -166,7 +170,7 @@ public sealed class RestoreJournal : IDisposable
     {
         lock (_gate)
             return Query("SELECT seq, action_id, step, secret, state FROM rows ORDER BY seq",
-                r => new JournalRow(r.GetInt64(0), r.IsDBNull(1) ? null : r.GetInt64(1), JsonSerializer.Deserialize<JournalStep>(r.GetString(2), Json)!,
+                r => new JournalRow(r.GetInt64(0), r.IsDBNull(1) ? null : r.GetInt64(1), Step(r.GetString(2)),
                     r.GetInt64(3) != 0, Enum.Parse<RowState>(r.GetString(4), true)));
     }
 
@@ -196,14 +200,25 @@ public sealed class RestoreJournal : IDisposable
         return cmd.ExecuteScalar();
     }
 
+    /// <summary>
+    /// The rows of a table. A damaged journal (a step that is not JSON, an unknown status, a NULL) is an
+    /// <see cref="InvalidDataException"/>, which undo and the run report, not an exception nothing catches.
+    /// </summary>
     List<T> Query<T>(string sql, Func<SqliteDataReader, T> read)
     {
         using var cmd = Command(sql, []);
         using var r = cmd.ExecuteReader();
         var list = new List<T>();
-        while (r.Read()) list.Add(read(r));
+        try { while (r.Read()) list.Add(read(r)); }
+        catch (Exception e) when (e is JsonException or ArgumentException or FormatException or InvalidCastException
+                                      || e is InvalidOperationException and not ObjectDisposedException)
+        {
+            throw new InvalidDataException($"The restore journal is damaged ({e.Message}).", e);
+        }
         return list;
     }
+
+    static JournalStep Step(string json) => JsonSerializer.Deserialize<JournalStep>(json, Json) ?? throw new JsonException("An empty journal row.");
 
     SqliteCommand Command(string sql, (string Name, object? Value)[] args)
     {

@@ -396,9 +396,7 @@ public sealed class StartupRestore : ISettingsRestore
     {
         try
         {
-            var doc = new System.Xml.XmlDocument { XmlResolver = null, PreserveWhitespace = true };
-            using (var reader = System.Xml.XmlReader.Create(new StringReader(xml), new System.Xml.XmlReaderSettings { DtdProcessing = System.Xml.DtdProcessing.Prohibit, XmlResolver = null }))
-                doc.Load(reader);
+            var doc = Core.Security.UntrustedXml.Load(xml, preserveWhitespace: true);         // no DTD, at most 64 levels (Save below)
             if (doc.DocumentElement is not { LocalName: "Task" } root) return null;
             var ns = root.NamespaceURI;
             var settings = root.ChildNodes.OfType<System.Xml.XmlElement>().FirstOrDefault(e => e.LocalName == "Settings") ?? (System.Xml.XmlElement)root.AppendChild(doc.CreateElement("Settings", ns))!;

@@ -69,6 +69,7 @@ public static class RuleFile
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         MaxDepth = MaxDepth,
+        Converters = { Core.Security.UntrustedJson.NoNullElements },          // Strict does not check list entries: "files": [null]
     };
 
     sealed class SkipDto
