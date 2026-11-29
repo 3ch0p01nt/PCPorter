@@ -117,6 +117,19 @@ public sealed class RegionRestore() : RegistryGroupRestore(WindowsSettings.Regio
     }
 }
 
+/// <summary>
+/// Accessibility (task 4.4e): Narrator, magnifier, contrast, text size, keyboard and mouse aids and the Windows tools
+/// that start at sign-in, into the signed-in user's hive. Windows applies them at sign-in; nothing acts as the caller.
+/// </summary>
+public sealed class AccessibilityRestore() : RegistryGroupRestore(WindowsSettings.Accessibility)
+{
+    protected override void Extra(SettingsRestoreContext context, SettingsUser user, CancellationToken ct)
+    {
+        if (user.Facts?.TryGetValue("textSize", out var size) == true) context.Notes.Add($"Text size {size} is set.");
+        context.Notes.Add("Accessibility settings take effect the next time you sign in.");
+    }
+}
+
 /// <summary>The groups whose restore is built, by id (the rest are restored in later steps or are checklist only).</summary>
 public static class SettingsRestores
 {
@@ -126,5 +139,6 @@ public static class SettingsRestores
         new ExplorerRestore(),
         new InputRestore(),
         new RegionRestore(),
+        new AccessibilityRestore(),
     }.ToDictionary(r => r.GroupId, StringComparer.Ordinal);
 }
