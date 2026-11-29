@@ -184,25 +184,36 @@ public sealed class AdminOwnership : IAdminOwnership
         try
         {
             if (File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint)) return false;
-            if (!Ok(Directory.Exists(path) ? new DirectoryInfo(path).GetAccessControl() : new FileInfo(path).GetAccessControl())) return false;
-            for (var d = Path.GetDirectoryName(path); d is not null; d = Path.GetDirectoryName(d))
+            if (!Ok(Directory.Exists(path) ? new DirectoryInfo(path).GetAccessControl() : new FileInfo(path).GetAccessControl(), parent: false)) return false;
+            bool own = true;                                       // the item's own folder: nobody else may even add a file (a planted DLL)
+            for (var d = Path.GetDirectoryName(path); d is not null; d = Path.GetDirectoryName(d), own = false)
             {
                 if (Path.GetPathRoot(d) == d) break;               // the drive root is Windows' own
-                if (new DirectoryInfo(d).Attributes.HasFlag(FileAttributes.ReparsePoint) || !Ok(new DirectoryInfo(d).GetAccessControl())) return false;
+                if (new DirectoryInfo(d).Attributes.HasFlag(FileAttributes.ReparsePoint) || !Ok(new DirectoryInfo(d).GetAccessControl(), parent: !own)) return false;
             }
             return true;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException) { return false; }
     }
 
-    static bool Ok(FileSystemSecurity sec)
+    const FileSystemRights Write = FileSystemRights.WriteData | FileSystemRights.AppendData | FileSystemRights.WriteAttributes | FileSystemRights.WriteExtendedAttributes
+        | FileSystemRights.Delete | FileSystemRights.ChangePermissions | FileSystemRights.TakeOwnership | FileSystemRights.DeleteSubdirectoriesAndFiles;
+
+    /// <summary>
+    /// A folder further up (above the item's own folder) may let others ADD entries (C:\ProgramData gives Users "create
+    /// files / create folders"): that cannot change, rename or replace what is already in it. Only these rights there can.
+    /// The item and its own folder keep the full rule: a file added next to an EXE could be a DLL it loads.
+    /// </summary>
+    const FileSystemRights ParentWrite = FileSystemRights.Delete | FileSystemRights.DeleteSubdirectoriesAndFiles | FileSystemRights.ChangePermissions | FileSystemRights.TakeOwnership;
+
+    /// <param name="parent">A folder above the item: rights to add entries are allowed (<see cref="ParentWrite"/>).</param>
+    internal static bool Ok(FileSystemSecurity sec, bool parent)
     {
         if (sec.GetOwner(typeof(SecurityIdentifier)) is not SecurityIdentifier owner || !(Core.Security.AppFolders.IsAdminSid(owner) || owner == TrustedInstaller)) return false;
-        const FileSystemRights Write = FileSystemRights.WriteData | FileSystemRights.AppendData | FileSystemRights.WriteAttributes | FileSystemRights.WriteExtendedAttributes
-            | FileSystemRights.Delete | FileSystemRights.ChangePermissions | FileSystemRights.TakeOwnership | FileSystemRights.DeleteSubdirectoriesAndFiles;
+        var write = parent ? ParentWrite : Write;
         foreach (FileSystemAccessRule rule in sec.GetAccessRules(true, true, typeof(SecurityIdentifier)))
         {
-            if (rule.AccessControlType != AccessControlType.Allow || (rule.FileSystemRights & Write) == 0) continue;
+            if (rule.AccessControlType != AccessControlType.Allow || (rule.FileSystemRights & write) == 0) continue;
             var sid = rule.IdentityReference as SecurityIdentifier;
             if (sid is null || !(Core.Security.AppFolders.IsAdminSid(sid) || sid == TrustedInstaller || sid.IsWellKnown(WellKnownSidType.CreatorOwnerSid))) return false;
         }

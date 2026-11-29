@@ -1,3 +1,5 @@
+using System.Security.AccessControl;
+using System.Security.Principal;
 using PCPorter.Collectors;
 using PCPorter.Collectors.Sources;
 using PCPorter.Migration.Backup;
@@ -193,6 +195,33 @@ public sealed class DefenderPreScanTests : IDisposable
         Assert.True(AdminOwnership.Instance.IsAdminOnly(Path.Combine(Environment.SystemDirectory, "cmd.exe")));
         Assert.False(AdminOwnership.Instance.IsAdminOnly(Newest));                   // made by this (test) user
         Assert.False(AdminOwnership.Instance.IsAdminOnly(Path.Combine(_dir.FullName, "missing.exe")));
+    }
+
+    [Fact]
+    public void A_folder_above_may_let_users_add_entries_as_C_ProgramData_does_but_not_delete_or_rename_them()
+    {
+        // C:\ProgramData as Windows ships it: owner SYSTEM; Users read, and (this folder and subfolders) create files and folders.
+        var system = new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null);
+        var admins = new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null);
+        var users = new SecurityIdentifier(WellKnownSidType.BuiltinUsersSid, null);
+        DirectorySecurity ProgramData()
+        {
+            var sec = new DirectorySecurity();
+            sec.SetOwner(system);
+            const InheritanceFlags both = InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit;
+            foreach (var sid in new[] { system, admins })
+                sec.AddAccessRule(new(sid, FileSystemRights.FullControl, both, PropagationFlags.None, AccessControlType.Allow));
+            sec.AddAccessRule(new(users, FileSystemRights.ReadAndExecute, both, PropagationFlags.None, AccessControlType.Allow));
+            sec.AddAccessRule(new(users, FileSystemRights.WriteData | FileSystemRights.AppendData
+                | FileSystemRights.WriteExtendedAttributes | FileSystemRights.WriteAttributes,
+                InheritanceFlags.ContainerInherit, PropagationFlags.None, AccessControlType.Allow));
+            return sec;
+        }
+        Assert.True(AdminOwnership.Ok(ProgramData(), parent: true));                // above PCPorter's own folder: fine
+        Assert.False(AdminOwnership.Ok(ProgramData(), parent: false));              // as the folder an EXE is in: no
+        var deletable = ProgramData();
+        deletable.AddAccessRule(new(users, FileSystemRights.DeleteSubdirectoriesAndFiles, AccessControlType.Allow));
+        Assert.False(AdminOwnership.Ok(deletable, parent: true));                  // could delete or rename what is inside
     }
 
     // ---- opted-in quarantined files ----
