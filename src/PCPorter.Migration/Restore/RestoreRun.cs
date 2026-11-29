@@ -42,6 +42,11 @@ public sealed record RestoreRunOptions
     public TimeProvider Time { get; init; } = TimeProvider.System;
     /// <summary>The sign-in task (task 3.8); null: none (Finish my move stays a manual start).</summary>
     public SignInOptions? SignIn { get; init; }
+    /// <summary>
+    /// Held on the dedicated writer thread for the files phase only (task 3.9): SeRestorePrivilege, so the paired
+    /// account can be made the owner. Tests on the fake pass one that does nothing.
+    /// </summary>
+    public Func<IDisposable> WriterPrivilege { get; init; } = RestorePrivilege.EnableOnThisThread;
 }
 
 /// <summary>What the sign-in task needs: the scheduler, PCPorter's running EXE, and whether the paired account is an administrator.</summary>
@@ -124,17 +129,22 @@ public sealed class RestoreRun(RestoreRunOptions options)
             foreach (var a in journal.Actions().Where(a => a.Status is ActionStatus.Planned && blocked.Contains((a.ItemId, a.Key))))
                 journal.SetAction(a.Id, ActionStatus.Skipped, BlockedByDefender);
 
-            // 3. The items, phase by phase.
+            // 3. The items, phase by phase; the files on a dedicated writer thread that holds the privilege.
             foreach (var phase in Enum.GetValues<RestorePhase>())
             {
                 var work = journal.Actions().Where(a => Runs(a) && byId.TryGetValue(a.ItemId, out var item) && item.Phase == phase).ToList();
-                foreach (var a in work)
+                bool RunPhase()
                 {
-                    ct.ThrowIfCancellationRequested();
-                    if (options.Control.PauseRequested && !options.Control.WaitToContinue(ct)) { stopped = true; break; }
-                    if (earlier.Contains((a.ItemId, a.Key))) { journal.SetAction(a.Id, ActionStatus.Skipped, DoneEarlier); continue; }
-                    RunOne(journal, store, target, run, undo, byId[a.ItemId], a, ct);
+                    foreach (var a in work)
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        if (options.Control.PauseRequested && !options.Control.WaitToContinue(ct)) return true;
+                        if (earlier.Contains((a.ItemId, a.Key))) { journal.SetAction(a.Id, ActionStatus.Skipped, DoneEarlier); continue; }
+                        RunOne(journal, store, target, run, undo, byId[a.ItemId], a, ct);
+                    }
+                    return false;
                 }
+                stopped = work.Count > 0 && phase == RestorePhase.Files ? RestorePrivilege.OnWriterThread(options.WriterPrivilege, RunPhase) : RunPhase();
                 if (stopped) break;
             }
             if (!stopped)

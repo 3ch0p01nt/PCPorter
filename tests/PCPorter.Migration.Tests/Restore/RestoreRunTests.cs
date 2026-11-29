@@ -84,7 +84,31 @@ public sealed class RestoreRunTests : IDisposable
         Paths = Paths,
         Selected = selected,
         RestorePoints = new Points(_log),
+        WriterPrivilege = () => new Held(_held),
     };
+
+    readonly List<string> _held = [];
+
+    [Fact]
+    public void The_files_phase_runs_on_the_dedicated_writer_thread_that_holds_the_privilege_and_nothing_else_does()
+    {
+        var items = AllPhases();
+        var threads = new Dictionary<string, string?>();
+        foreach (var item in items.Cast<StepItem>()) item.During = _ => threads[item.Id] = Thread.CurrentThread.Name;
+        new RestoreRun(Options(new FakeTargetSystem(), items, Scrambled)).Run();
+
+        Assert.Equal(["privilege on PCPorter restore writer", "privilege off PCPorter restore writer"], _held);
+        Assert.Equal("PCPorter restore writer", threads["files"]);
+        Assert.All(threads.Where(t => t.Key != "files"), t => Assert.NotEqual("PCPorter restore writer", t.Value));
+    }
+
+    /// <summary>Stands in for SeRestorePrivilege (never enabled on this process by these tests): logs where it is held.</summary>
+    sealed class Held : IDisposable
+    {
+        readonly List<string> _log;
+        public Held(List<string> log) { _log = log; log.Add($"privilege on {Thread.CurrentThread.Name}"); }
+        public void Dispose() => _log.Add($"privilege off {Thread.CurrentThread.Name}");
+    }
 
     static RestoreAction A(string item, string key) => new(item, key, $"{item} {key}", $"{item}/{key}");
 

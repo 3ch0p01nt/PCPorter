@@ -48,6 +48,8 @@ public sealed class JournalledTargetTests : IDisposable
         public bool FolderExists(string path) => fake.FolderExists(path);
         public bool DeleteEmptyFolder(string path) => fake.DeleteEmptyFolder(path);
         public bool DriveExists(char letter) => fake.DriveExists(letter);
+        public void SetOwner(string path, string sid) { Before(path); fake.SetOwner(path, sid); }
+        public void SetZoneIdentifier(string path, byte[] content) { Before(path); fake.SetZoneIdentifier(path, content); }
         public void ActAsCaller(CallerOperation operation) { Before(operation.Name); fake.ActAsCaller(operation); }
     }
 

@@ -13,6 +13,7 @@ namespace PCPorter.Migration.Restore;
 public sealed class JournalledTarget(ITargetSystem inner, RestoreJournal journal, UndoStore undo) : ITargetSystem
 {
     int _secret;
+    HashSet<string>? _made;
 
     /// <summary>The action the next changes belong to (set by the run); null for the run's own steps.</summary>
     public long? ActionId { get; set; }
@@ -113,6 +114,7 @@ public sealed class JournalledTarget(ITargetSystem inner, RestoreJournal journal
         if (existed) using (var old = inner.OpenRead(path)) copy = undo.Save(old, secret);
         var step = new JournalStep(JournalStep.File, path) { Existed = existed, Copy = copy, CreatedFolders = existed ? null : CreatedFolders(path) };
         Change(step, secret, () => inner.WriteFile(path, content));
+        if (!existed) Made().Add(path);
     }
 
     public void DeleteFile(string path)
@@ -123,6 +125,7 @@ public sealed class JournalledTarget(ITargetSystem inner, RestoreJournal journal
         string copy;
         using (var old = inner.OpenRead(path)) copy = undo.Save(old, secret);
         Change(new JournalStep(JournalStep.File, path) { Existed = true, Copy = copy }, secret, () => inner.DeleteFile(path));
+        Made().Remove(path);
     }
 
     /// <exception cref="NotSupportedException">Always: a restore never deletes a folder.</exception>
@@ -146,6 +149,34 @@ public sealed class JournalledTarget(ITargetSystem inner, RestoreJournal journal
         var parts = rest.Split('\\', 3);
         return parts.Length == 3 && parts[0].Equals("Users", StringComparison.OrdinalIgnoreCase) && SecretPaths.Classify(parts[2]) is not null;
     }
+
+    /// <summary>Only on a file this run wrote new (undo removes the file, owner and stream with it); journalled for the report.</summary>
+    /// <exception cref="TargetRefusedException">The file was there before the run or was not written by it.</exception>
+    public void SetOwner(string path, string sid)
+    {
+        TargetRules.CheckSid(sid);
+        RequireWrittenByThisRun(path);
+        Change(new JournalStep(JournalStep.Owner, path), false, () => inner.SetOwner(path, sid));
+    }
+
+    /// <inheritdoc cref="SetOwner"/>
+    public void SetZoneIdentifier(string path, byte[] content)
+    {
+        TargetRules.CheckZone(content);
+        RequireWrittenByThisRun(path);
+        Change(new JournalStep(JournalStep.Zone, path), false, () => inner.SetZoneIdentifier(path, content));
+    }
+
+    void RequireWrittenByThisRun(string path)
+    {
+        TargetRules.CheckFile(path);
+        if (!Made().Contains(path)) throw new TargetRefusedException($"{path} was not written new by this restore; its owner and marks are left as they are.");
+    }
+
+    /// <summary>The files this run wrote where there was none (read from the journal once: a continued run knows them too).</summary>
+    HashSet<string> Made() => _made ??= journal.Rows()
+        .Where(r => r.Step is { Kind: JournalStep.File, Existed: false } && r.State == RowState.Done)
+        .Select(r => r.Step.Target).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
     // ---- caller ----
 

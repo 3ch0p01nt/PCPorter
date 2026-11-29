@@ -69,6 +69,19 @@ public interface ITargetSystem
     bool DeleteEmptyFolder(string path);
 
     /// <summary>
+    /// Makes <paramref name="sid"/> the owner of a file (plan 8 "File ownership": the paired account owns what is restored
+    /// for it). Another account than the caller needs SeRestorePrivilege on the calling thread (<c>RestorePrivilege</c>).
+    /// </summary>
+    /// <exception cref="InvalidOperationException">Windows refused the owner (error 1307: the privilege is not enabled).</exception>
+    /// <exception cref="FileNotFoundException">There is no such file.</exception>
+    void SetOwner(string path, string sid);
+
+    /// <summary>Writes a file's Zone.Identifier stream (its Mark of the Web, plan 6).</summary>
+    /// <exception cref="NotSupportedException">The drive cannot hold alternate streams (not NTFS).</exception>
+    /// <exception cref="FileNotFoundException">There is no such file.</exception>
+    void SetZoneIdentifier(string path, byte[] content);
+
+    /// <summary>
     /// Whether the new PC has a fixed drive with this letter (plan 7.1: another drive's data goes back to the same letter
     /// when it exists). C: always does.
     /// </summary>
@@ -130,6 +143,19 @@ public static class TargetRules
             if (s.Length == 0 || s is "." or ".." || s.Any(c => char.IsControl(c) || c is '/' or ':' or '*' or '?' or '"' or '<' or '>' or '|'))
                 throw new TargetRefusedException($"\"{path}\" has an empty or invalid name.");
         return path;
+    }
+
+    /// <exception cref="TargetRefusedException">Not a SID.</exception>
+    public static System.Security.Principal.SecurityIdentifier CheckSid(string sid)
+    {
+        try { return new System.Security.Principal.SecurityIdentifier(sid); }
+        catch (ArgumentException) { throw new TargetRefusedException($"\"{sid}\" is not a security identifier."); }
+    }
+
+    /// <summary>A Zone.Identifier stream is a few lines of text: at most 64 KB.</summary>
+    public static void CheckZone(byte[] content)
+    {
+        if (content.Length > 64 * 1024) throw new TargetRefusedException("A Zone.Identifier stream of more than 64 KB is not written.");
     }
 
     /// <exception cref="TargetRefusedException">Not a drive letter.</exception>

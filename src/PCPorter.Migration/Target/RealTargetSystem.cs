@@ -295,6 +295,47 @@ public sealed class RealTargetSystem : ITargetSystem, IDisposable
     }
 
     /// <summary>
+    /// SetSecurityInfo(OWNER) on a handle opened with backup semantics (the spike's recipe: with SeRestorePrivilege on
+    /// the writer thread, the owner may be another account). The path is checked for links before the open, and the open
+    /// never follows one at the end (FILE_FLAG_OPEN_REPARSE_POINT): with the privilege, backup semantics ignore the DACL.
+    /// </summary>
+    public void SetOwner(string path, string sid)
+    {
+        System.Security.Principal.SecurityIdentifier? owner = null;
+        Record(TargetOpKind.File, "set-owner", path, true, () => { TargetRules.CheckFile(path); owner = TargetRules.CheckSid(sid); });
+        var real = Map(path);
+        RefuseLinks(real, path, includeLeaf: true);
+        const uint WriteOwner = 0x00080000, ReadControl = 0x00020000, BackupSemantics = 0x02000000, OpenReparsePoint = 0x00200000;
+        using var h = CreateFile(real, WriteOwner | ReadControl, 7, IntPtr.Zero, 3 /* OPEN_EXISTING */, BackupSemantics | OpenReparsePoint, IntPtr.Zero);
+        if (h.IsInvalid)
+        {
+            int e = Marshal.GetLastPInvokeError();
+            if (e is 2 or 3) throw new FileNotFoundException($"{path} was not found.", path);
+            throw new IOException($"{path} could not be opened to set its owner (error {e}).", unchecked((int)0x80070000) | e);
+        }
+        var bytes = new byte[owner!.BinaryLength];
+        owner.GetBinaryForm(bytes, 0);
+        int rc = SetSecurityInfo(h, 1 /* SE_FILE_OBJECT */, 1 /* OWNER_SECURITY_INFORMATION */, bytes, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+        if (rc == 1307)
+            throw new InvalidOperationException($"Windows did not accept {sid} as the owner of {path} (error 1307: SeRestorePrivilege is not enabled for this thread).");
+        if (rc != 0) throw new IOException($"The owner of {path} could not be set (error {rc}).", unchecked((int)0x80070000) | rc);
+    }
+
+    /// <summary>The Zone.Identifier stream, on a drive that holds alternate streams (NTFS, ReFS); never through a link.</summary>
+    public void SetZoneIdentifier(string path, byte[] content)
+    {
+        Record(TargetOpKind.File, "set-zone", path, true, () => { TargetRules.CheckFile(path); TargetRules.CheckZone(content); });
+        var real = Map(path);
+        RefuseLinks(real, path, includeLeaf: true);
+        if (Attributes(real) is not { } a || a.HasFlag(FileAttributes.Directory)) throw new FileNotFoundException($"{path} was not found.", path);
+        var plain = _fileRoot is null ? path : Path.Combine(_fileRoot, path[..1].ToUpperInvariant(), path[3..]);
+        var format = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(plain))!).DriveFormat;
+        if (format is not ("NTFS" or "ReFS")) throw new NotSupportedException($"The drive of {path} ({format}) cannot hold the mark that a file came from the internet.");
+        using var fs = new FileStream(real + ":Zone.Identifier", FileMode.Create, FileAccess.Write, FileShare.None);
+        fs.Write(content);
+    }
+
+    /// <summary>
     /// A fixed, ready drive (an internal disk; never a removable one such as a USB stick). Test mode: C: and every drive
     /// folder under the test root's files\ (made by the test).
     /// </summary>
@@ -375,6 +416,14 @@ public sealed class RealTargetSystem : ITargetSystem, IDisposable
     [DllImport("advapi32.dll", CharSet = CharSet.Unicode, EntryPoint = "RegDeleteValueW")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     static extern int RegDeleteValue(SafeRegistryHandle key, string name);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true, EntryPoint = "CreateFileW")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFile(string name, uint access, uint share, IntPtr security, uint disposition, uint flags, IntPtr template);
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    static extern int SetSecurityInfo(Microsoft.Win32.SafeHandles.SafeFileHandle handle, int objectType, uint info, byte[] owner, IntPtr group, IntPtr dacl, IntPtr sacl);
 
     [DllImport("advapi32.dll", CharSet = CharSet.Unicode, EntryPoint = "RegDeleteTreeW")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]

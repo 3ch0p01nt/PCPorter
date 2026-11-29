@@ -30,8 +30,8 @@ public sealed class FakeBackupReader(string scanRoot = @"E:\PCPorter\OLDPC_20261
         return this;
     }
 
-    /// <summary>A copied file row (item "files" unless given) with its content.</summary>
-    public FakeBackupReader AddFile(string relPath, byte[] content, string itemId = "files", DateTime? modifiedUtc = null)
+    /// <summary>A copied file row (item "files" unless given) with its content, and its sidecar (ACL, alternate streams) when given.</summary>
+    public FakeBackupReader AddFile(string relPath, byte[] content, string itemId = "files", DateTime? modifiedUtc = null, FileMetadata? sidecar = null)
     {
         var t = modifiedUtc ?? new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc);
         _rows.Add(new BackupEntry(itemId, relPath, @"C:\" + relPath, EntryKind.File, content.Length, new FileTimes(t, t, t), FileAttributes.Archive)
@@ -39,8 +39,10 @@ public sealed class FakeBackupReader(string scanRoot = @"E:\PCPorter\OLDPC_20261
             Id = _nextId++,
             Status = EntryStatus.Copied,
             HashXx3 = FileHasher.Hash(new MemoryStream(content)),
+            HasSidecar = sidecar is not null,
         });
         _content[(itemId, relPath)] = content;
+        if (sidecar is not null) AddStored(Path.Combine(BackupLayout.MetaFolder, itemId, relPath + Sidecars.Extension), Sidecars.ToJson(sidecar));
         return this;
     }
 

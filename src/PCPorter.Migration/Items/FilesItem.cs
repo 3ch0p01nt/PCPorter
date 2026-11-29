@@ -24,7 +24,7 @@ public sealed record FilesPayload(IReadOnlyList<FilesRoot> Roots, IReadOnlyList<
 /// <see cref="SecretPaths"/>), skipped or quarantined, and the old PC's users.
 /// </summary>
 /// <param name="probe">Reads the backup drive's format and cluster size for the space estimate (default: this PC's volumes).</param>
-public sealed class FilesItem(IFileTree? tree = null, IVolumeProbe? probe = null) : IBackupItem, IRestorePreview
+public sealed class FilesItem(IFileTree? tree = null, IVolumeProbe? probe = null) : IBackupItem, IRestoreItem
 {
     public const string PayloadKey = "summary";
 
@@ -171,8 +171,8 @@ public sealed class FilesItem(IFileTree? tree = null, IVolumeProbe? probe = null
         {
             ct.ThrowIfCancellationRequested();
             if (e.Kind != EntryKind.File) continue;
-            var (group, label) = Restore.RestorePreviews.GroupOf(e.RelPath);
-            list.Add(Restore.RestorePreviews.FileStep(context, Id, e, group, label));
+            var (group, label) = Migration.Restore.RestorePreviews.GroupOf(e.RelPath);
+            list.Add(Migration.Restore.RestorePreviews.FileStep(context, Id, e, group, label));
         }
         foreach (var q in context.Backup.Quarantine())
             list.Add(new RestoreAction(Id, "quarantine:" + q.SourcePath, q.SourcePath, ItemJson.Write(q), false)
@@ -183,6 +183,22 @@ public sealed class FilesItem(IFileTree? tree = null, IVolumeProbe? probe = null
             });
         return list;
     }
+
+    // ---- restore (task 3.9) ----
+
+    public RestorePhase Phase => RestorePhase.Files;
+
+    /// <summary>
+    /// A file step through <see cref="Migration.Restore.RestoreFileWriter"/> (conflicts, owner, Mark of the Web). Opted-in
+    /// quarantined programs are not restored by this step yet (they need the online re-check's verdict).
+    /// </summary>
+    public ActionResult Restore(RestoreContext context, RestoreAction action, CancellationToken ct) =>
+        action.Key.StartsWith("quarantine:", StringComparison.Ordinal)
+            ? ActionResult.Failed("Programs the owner opted back in are restored after their online check, which comes in a later step.")
+            : Migration.Restore.RestoreFileWriter.Write(context, action, ct);
+
+    /// <summary>Nothing of its own: the run's journal takes the files back.</summary>
+    public void Undo(RestoreContext context, UndoRecord undo, CancellationToken ct) { }
 
     static string DescribeQuarantine(string code) =>
         Enum.GetValues<QuarantineReason>().FirstOrDefault(r => r != QuarantineReason.None && QuarantineRules.Code(r) == code) is var r and not QuarantineReason.None

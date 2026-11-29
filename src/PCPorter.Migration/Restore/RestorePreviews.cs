@@ -60,9 +60,12 @@ public static class RestorePreviews
         return string.Equals(mine, theirs, StringComparison.OrdinalIgnoreCase) ? FileConflict.Identical : FileConflict.Different;
     }
 
-    /// <summary>"C:\x\report.docx" -> "report (old PC).docx": the name the old PC's copy gets when both are kept.</summary>
-    public static string KeepBoth(string path) =>
-        Path.GetFileNameWithoutExtension(path) + " (old PC)" + Path.GetExtension(path);
+    /// <summary>
+    /// "C:\x\report.docx" -> "report (old PC).docx": the name the old PC's copy gets when both are kept; with
+    /// <paramref name="n"/> 2 or more (that name is taken too) "report (old PC 2).docx".
+    /// </summary>
+    public static string KeepBoth(string path, int n = 1) =>
+        Path.GetFileNameWithoutExtension(path) + (n <= 1 ? " (old PC)" : $" (old PC {n})") + Path.GetExtension(path);
 
     /// <summary>A copied file as a review step, with its conflict and the reason.</summary>
     public static RestoreAction FileStep(RestoreContext context, string itemId, BackupEntry e, string group, string groupLabel)
@@ -112,5 +115,6 @@ public static class RestorePreviews
         _ => (false, "No account of this PC is paired with this old user."),
     };
 
-    sealed record FileStepJson(string Item, string From, string? To);
+    /// <summary>A file step's JSON: the backup row (item, original relative path) and where the review sends it.</summary>
+    internal sealed record FileStepJson(string Item, string From, string? To);
 }

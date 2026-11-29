@@ -18,6 +18,8 @@ public sealed class FakeTargetSystem(string userSid = "S-1-5-21-9999-8888-7777-1
     readonly Dictionary<(RegistryRoot Root, string Key), Dictionary<string, TargetValue>> _keys = new(new KeyComparer());
     readonly List<TargetOperation> _operations = [];
     readonly HashSet<char> _drives = ['C'];
+    readonly Dictionary<string, string> _owners = new(Ci);
+    readonly Dictionary<string, byte[]> _zones = new(Ci);
 
     public string UserSid { get; } = userSid;
     public bool CallerIsUser { get; } = callerIsUser;
@@ -100,6 +102,8 @@ public sealed class FakeTargetSystem(string userSid = "S-1-5-21-9999-8888-7777-1
         using var ms = new MemoryStream();
         content.CopyTo(ms);
         _files[path] = ms.ToArray();
+        _owners.Remove(path);                  // a replaced file is a new file: Windows gives it the writer as owner, no streams
+        _zones.Remove(path);
         AddFolders(path);
     }
 
@@ -107,7 +111,28 @@ public sealed class FakeTargetSystem(string userSid = "S-1-5-21-9999-8888-7777-1
     {
         Record(TargetOpKind.File, "delete", path, true, () => TargetRules.CheckFile(path));
         _files.Remove(path);
+        _owners.Remove(path);
+        _zones.Remove(path);
     }
+
+    public void SetOwner(string path, string sid)
+    {
+        Record(TargetOpKind.File, "set-owner", path, true, () => { TargetRules.CheckFile(path); TargetRules.CheckSid(sid); });
+        if (!_files.ContainsKey(path)) throw new FileNotFoundException($"{path} was not found.", path);
+        _owners[path] = sid;
+    }
+
+    public void SetZoneIdentifier(string path, byte[] content)
+    {
+        Record(TargetOpKind.File, "set-zone", path, true, () => { TargetRules.CheckFile(path); TargetRules.CheckZone(content); });
+        if (!_files.ContainsKey(path)) throw new FileNotFoundException($"{path} was not found.", path);
+        _zones[path] = [.. content];
+    }
+
+    /// <summary>A file's content (null when there is none), its owner set through <see cref="SetOwner"/>, its Zone.Identifier.</summary>
+    public byte[]? Content(string path) => _files.TryGetValue(path, out var b) ? [.. b] : null;
+    public string? OwnerOf(string path) => _owners.GetValueOrDefault(path);
+    public byte[]? ZoneOf(string path) => _zones.TryGetValue(path, out var z) ? [.. z] : null;
 
     public bool FolderExists(string path)
     {
@@ -149,7 +174,8 @@ public sealed class FakeTargetSystem(string userSid = "S-1-5-21-9999-8888-7777-1
             .SelectMany(k => k.Value.Count == 0
                 ? [($@"{k.Key.Root}\{k.Key.Key}".ToLowerInvariant(), "(key)")]
                 : k.Value.OrderBy(v => v.Key, Ci).Select(v => ($@"{k.Key.Root}\{k.Key.Key}\{v.Key}".ToLowerInvariant(), $"{v.Value.Type} {Convert.ToHexString(v.Value.Data)}")))
-            .ToList());
+            .ToList(),
+        [.. _owners.Select(o => $"owner {o.Key.ToLowerInvariant()} {o.Value}"), .. _zones.Select(z => $"zone {z.Key.ToLowerInvariant()} {Convert.ToHexString(z.Value)}")]);
 
     void Record(TargetOpKind kind, string verb, string target, bool writes, Action check)
     {
@@ -178,10 +204,12 @@ public sealed class FakeTargetSystem(string userSid = "S-1-5-21-9999-8888-7777-1
 }
 
 /// <summary>The fake PC's whole state as sorted text lines; compare with <see cref="Diff"/>.</summary>
-public sealed record TargetSnapshot(IReadOnlyList<(string Path, string Hex)> Files, IReadOnlyList<string> Folders, IReadOnlyList<(string Value, string Data)> Registry)
+/// <param name="Meta">Owners and Zone.Identifier streams set on files ("owner path sid", "zone path hex").</param>
+public sealed record TargetSnapshot(IReadOnlyList<(string Path, string Hex)> Files, IReadOnlyList<string> Folders, IReadOnlyList<(string Value, string Data)> Registry,
+    IReadOnlyList<string> Meta)
 {
     public IReadOnlyList<string> Lines =>
-        [.. Files.Select(f => $"file {f.Path} {f.Hex}"), .. Folders.Select(f => $"folder {f}"), .. Registry.Select(r => $"reg {r.Value} = {r.Data}")];
+        [.. Files.Select(f => $"file {f.Path} {f.Hex}"), .. Folders.Select(f => $"folder {f}"), .. Registry.Select(r => $"reg {r.Value} = {r.Data}"), .. Meta.Order(StringComparer.Ordinal)];
 
     /// <summary>Lines only in this snapshot ("-") or only in <paramref name="other"/> ("+").</summary>
     public IReadOnlyList<string> Diff(TargetSnapshot other)

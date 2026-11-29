@@ -35,10 +35,14 @@ public static class Sidecars
 
     public static string PathOf(string backupFolder, BackupEntry e) => BackupLayout.MetaOf(backupFolder, e) + Extension;
 
+    /// <summary>The sidecar's content.</summary>
+    public static byte[] ToJson(FileMetadata meta) =>
+        JsonSerializer.SerializeToUtf8Bytes(new SidecarJson(1, meta.Sddl,
+            meta.Streams.Select(s => new StreamJson(s.Name, s.Size, s.Data is null ? null : Convert.ToBase64String(s.Data))).ToList()), Options);
+
     public static void Write(IFileWriter writer, string path, FileMetadata meta)
     {
-        var json = JsonSerializer.SerializeToUtf8Bytes(new SidecarJson(1, meta.Sddl,
-            meta.Streams.Select(s => new StreamJson(s.Name, s.Size, s.Data is null ? null : Convert.ToBase64String(s.Data))).ToList()), Options);
+        var json = ToJson(meta);
         var partial = path + Copier.PartialSuffix;
         using (var s = writer.CreatePartial(partial))
         {
@@ -50,8 +54,15 @@ public static class Sidecars
 
     public static FileMetadata Read(string path)
     {
-        var j = JsonSerializer.Deserialize<SidecarJson>(File.ReadAllBytes(LongPath.Prefix(Path.GetFullPath(path))), Options)
-                ?? throw new InvalidDataException("Empty sidecar.");
+        using var s = File.OpenRead(LongPath.Prefix(Path.GetFullPath(path)));
+        return Read(s);
+    }
+
+    /// <summary>A sidecar as the restore reads it from a backup (through the reader, confined to the backup).</summary>
+    /// <exception cref="JsonException">Not a sidecar.</exception>
+    public static FileMetadata Read(Stream stream)
+    {
+        var j = JsonSerializer.Deserialize<SidecarJson>(stream, Options) ?? throw new InvalidDataException("Empty sidecar.");
         return new FileMetadata(j.Sddl, (j.Streams ?? []).Select(s => new AltStream(s.Name, s.Size, s.Data is null ? null : Convert.FromBase64String(s.Data))).ToList());
     }
 
