@@ -171,6 +171,7 @@ public sealed class FilesItem(IFileTree? tree = null, IVolumeProbe? probe = null
         {
             ct.ThrowIfCancellationRequested();
             if (e.Kind != EntryKind.File) continue;
+            if (AppShortcutsItem.ProgramOf(context.Backup, e) is not null) continue;      // after the apps, by the shortcuts item
             var (group, label) = Migration.Restore.RestorePreviews.GroupOf(e.RelPath);
             list.Add(Migration.Restore.RestorePreviews.FileStep(context, Id, e, group, label));
         }

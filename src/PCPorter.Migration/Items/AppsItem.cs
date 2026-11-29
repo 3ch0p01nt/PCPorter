@@ -6,6 +6,7 @@ using PCPorter.Collectors.Apps;
 using PCPorter.Collectors.Security;
 using PCPorter.Migration.Apps;
 using PCPorter.Migration.Backup;
+using PCPorter.Migration.Target;
 
 namespace PCPorter.Migration.Items;
 
@@ -56,7 +57,8 @@ public sealed record WingetSourceDetails(
 /// antivirus is a checklist entry (never installed automatically); user-only packages are marked. Writes apps.json and
 /// apps\winget-import.json (reliable matches only, winget's export format; <c>winget export</c> is never run).
 /// </summary>
-public sealed partial class AppsItem(Func<BackupContext, IReadOnlyList<InstalledApp>>? apps = null) : IBackupItem, IRestorePreview
+/// <param name="winget">The machine-wide installer for the restore (null: winget is not ready on this PC; installs fail with why).</param>
+public sealed partial class AppsItem(Func<BackupContext, IReadOnlyList<InstalledApp>>? apps = null, WingetInstaller? winget = null) : IBackupItem, IRestoreItem
 {
     public const string Folder = "apps";
     public const string AppsKey = "apps", UserOnlyKey = "user-only", ImportFileName = "winget-import.json", AppsFileName = "apps.json";
@@ -127,7 +129,7 @@ public sealed partial class AppsItem(Func<BackupContext, IReadOnlyList<Installed
             var step = new RestoreAction(Id, Key(a), a.Name, ItemJson.Write(a), a.Selected) { Group = a.Plan.ToString().ToLowerInvariant(), GroupLabel = PlanLabel(a.Plan), Reason = a.Reason };
             list.Add(a.Plan switch
             {
-                AppPlan.Winget or AppPlan.Store when a.UserOnly && !context.Target.CallerIsUser =>
+                AppPlan.Winget or AppPlan.Store when (a.UserOnly || a.Plan == AppPlan.Store) && !context.Target.CallerIsUser =>
                     step with { Selected = false, Locked = true, Reason = "Installs for one user only: install it after signing in with your own account (Finish my move)." },
                 AppPlan.Winget or AppPlan.Store when a.NotUsedInAYear == true => step with { Selected = false, Reason = a.Reason ?? "Not used on the old PC for over a year." },
                 AppPlan.Winget or AppPlan.Store => step,
@@ -137,6 +139,62 @@ public sealed partial class AppsItem(Func<BackupContext, IReadOnlyList<Installed
         }
         return list;
     }
+
+    // ---- restore (task 4.2b) ----
+
+    public RestorePhase Phase => RestorePhase.Apps;
+
+    public const string FinishMyMove = "Install it after signing in with your own account (Finish my move): PCPorter runs as another account, and it installs for one user only.";
+
+    /// <summary>
+    /// One app (plan 7.2, 8.1): a winget package for all users (<c>--scope machine</c>); when winget has no installer
+    /// for all users, or for a Store app or a user-only package, an install for the signed-in user, which acts as the
+    /// account running PCPorter: through <see cref="ITargetSystem.ActAsCaller"/>, so it is refused (Finish my move) when
+    /// that is another account, and never lands in an administrator's profile. Everything else is a checklist line.
+    /// Apps installed by the run are not uninstalled by undo (only on request).
+    /// </summary>
+    public ActionResult Restore(RestoreContext context, RestoreAction action, CancellationToken ct)
+    {
+        var a = ItemJson.Read<AppEntry>(action.Json);
+        if (a.Plan is not (AppPlan.Winget or AppPlan.Store)) return Checklist(a);
+        if (a.Winget is not { } w)
+            return a.PackageFamilyName is { } pfn
+                ? new ActionResult(true, null, null) { Notes = [$"On the checklist: install it from the Microsoft Store (ms-windows-store://pdp/?PFN={Uri.EscapeDataString(pfn)})."] }
+                : Checklist(a);
+        if (!WingetInstaller.IsPackageId(w.Id) || !WingetInstaller.Sources.Contains(w.Source.ToLowerInvariant()))
+            return ActionResult.Failed($"\"{w.Id}\" from \"{w.Source}\" is not a winget package PCPorter installs.");
+        var source = w.Source.ToLowerInvariant();
+        if (a.UserOnly || source == "msstore" || a.Plan == AppPlan.Store) return ForUser(context, w.Id, source, null);
+
+        if (winget is null) return ActionResult.Failed("winget is not ready on this PC: open the Microsoft Store, update App Installer, then Retry.");
+        var r = winget.InstallForMachine(w.Id, source, ct);
+        if (r.Ok) return Installed(r.Code.Outcome, r.Message);
+        return r.Outcome switch
+        {
+            WingetOutcome.NoApplicableInstaller => ForUser(context, w.Id, source, "winget has no installer of it for all users"),
+            WingetOutcome.NeedsUser => ActionResult.Failed(r.Message),
+            _ => ActionResult.Failed($"{r.Message} ({r.Code.Hex})"),
+        };
+    }
+
+    /// <summary>Only as the signed-in user (spike 0.6 scope rule): a caller operation, refused when PCPorter runs as another account.</summary>
+    static ActionResult ForUser(RestoreContext context, string id, string source, string? why)
+    {
+        if (!context.Target.CallerIsUser) return ActionResult.Failed((why is null ? "" : why + ". ") + FinishMyMove);
+        context.Target.ActAsCaller(CallerOps.InstallForUser(id, source));
+        return new ActionResult(true, null, null) { Notes = [why is null ? "Installed for you (this app installs per user)." : $"Installed for you only: {why}."] };
+    }
+
+    static ActionResult Installed(WingetOutcome outcome, string message) => new(true, null, null)
+    {
+        Notes = outcome == WingetOutcome.Installed ? [] : [message],
+    };
+
+    static ActionResult Checklist(AppEntry a) =>
+        new(true, null, null) { Notes = [a.Link is { } l ? $"On the checklist: {l}" : $"On the checklist: {a.Reason ?? "install it again by hand."}"] };
+
+    /// <summary>Nothing: apps the run installed stay installed unless the owner asks to remove them.</summary>
+    public void Undo(RestoreContext context, UndoRecord undo, CancellationToken ct) { }
 
     static string PlanLabel(AppPlan plan) => plan switch
     {

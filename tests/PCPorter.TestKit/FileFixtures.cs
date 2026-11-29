@@ -8,6 +8,12 @@ public static class TestLnk
     public static void Write(string path, string target)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllBytes(path, Bytes(target));
+    }
+
+    /// <summary>The .lnk's bytes.</summary>
+    public static byte[] Bytes(string target)
+    {
         using var ms = new MemoryStream();
         using var w = new BinaryWriter(ms);
         // ShellLinkHeader (76 bytes)
@@ -31,7 +37,7 @@ public static class TestLnk
         w.Write((byte)0);              // empty common path suffix
         w.Write(0);                    // terminal extra-data block
         w.Flush();
-        File.WriteAllBytes(path, ms.ToArray());
+        return ms.ToArray();
     }
 }
 
