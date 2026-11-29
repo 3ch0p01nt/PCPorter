@@ -32,7 +32,7 @@ public sealed record DesktopPhotoPayload(string User, IReadOnlyList<string> Scre
 /// after the move. Running old PC only (a screenshot needs the signed-in session); from an old drive the icon layout
 /// kept by the Explorer settings group is all there is.
 /// </summary>
-public sealed class DesktopPhotoItem(IDesktopCapturer? capturer = null) : IBackupItem
+public sealed class DesktopPhotoItem(IDesktopCapturer? capturer = null) : IBackupItem, IRestorePreview
 {
     public const string ItemId = "desktop-photo", PayloadKey = "photo";
     const long MaxPixels = 64L << 20;
@@ -49,6 +49,18 @@ public sealed class DesktopPhotoItem(IDesktopCapturer? capturer = null) : IBacku
         context.Source.Kind == SourceKind.Live && context.OldPc is { IsLive: true } pc && capturer?.AccountSid is { } sid
             ? Settings.SettingsItem.For(context, new Settings.SettingsTools()).Users.FirstOrDefault(u => u.Sid.Equals(sid, StringComparison.OrdinalIgnoreCase))
             : null;
+
+    /// <summary>The old desktop's photo beside the new one (best effort, plan 7.5); nothing is written.</summary>
+    public IReadOnlyList<RestoreAction> Preview(RestoreContext context, CancellationToken ct)
+    {
+        if (context.Backup.Payload(Id, PayloadKey) is not { } json) return [];
+        var p = ItemJson.Read<DesktopPhotoPayload>(json);
+        return [new RestoreAction(Id, PayloadKey, $"Show {p.User}'s old desktop beside the new one", json, p.Screenshots.Count > 0)
+        {
+            Group = PayloadKey, GroupLabel = "Desktop photo", Locked = p.Screenshots.Count == 0,
+            Reason = p.Resolution is { } r ? $"Taken at {r}; icon positions are compared with the new screen." : "No screenshot was taken (the old PC was not running).",
+        }];
+    }
 
     public ItemResult Backup(BackupContext context, BackupStore store, IReadOnlyList<PlanEntry> selected, CancellationToken ct)
     {

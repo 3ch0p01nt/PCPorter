@@ -24,7 +24,7 @@ public sealed record FilesPayload(IReadOnlyList<FilesRoot> Roots, IReadOnlyList<
 /// <see cref="SecretPaths"/>), skipped or quarantined, and the old PC's users.
 /// </summary>
 /// <param name="probe">Reads the backup drive's format and cluster size for the space estimate (default: this PC's volumes).</param>
-public sealed class FilesItem(IFileTree? tree = null, IVolumeProbe? probe = null) : IBackupItem
+public sealed class FilesItem(IFileTree? tree = null, IVolumeProbe? probe = null) : IBackupItem, IRestorePreview
 {
     public const string PayloadKey = "summary";
 
@@ -155,6 +155,38 @@ public sealed class FilesItem(IFileTree? tree = null, IVolumeProbe? probe = null
             _ => $"{Folders} folder(s) with {Files} file(s)",
         };
     }
+
+    // ---- restore preview (task 3.5) ----
+
+    /// <summary>
+    /// The review's files: each copied file with where it goes (the pairing: the paired user's real folders, a folder for
+    /// an unpaired user, Finish my move for another account; other drives under C:\From old PC), what is already there
+    /// (identical: unticked; different: both kept), Defender's findings blocked, and the quarantine list (kept out; an
+    /// opted-in signed file only after its online re-check). Reads only.
+    /// </summary>
+    public IReadOnlyList<RestoreAction> Preview(RestoreContext context, CancellationToken ct)
+    {
+        var list = new List<RestoreAction>();
+        foreach (var e in context.Backup.Entries(Id, EntryStatus.Copied))
+        {
+            ct.ThrowIfCancellationRequested();
+            if (e.Kind != EntryKind.File) continue;
+            var (group, label) = Restore.RestorePreviews.GroupOf(e.RelPath);
+            list.Add(Restore.RestorePreviews.FileStep(context, Id, e, group, label));
+        }
+        foreach (var q in context.Backup.Quarantine())
+            list.Add(new RestoreAction(Id, "quarantine:" + q.SourcePath, q.SourcePath, ItemJson.Write(q), false)
+            {
+                Group = QuarantineRule, GroupLabel = "Kept out: programs, scripts, macro documents and disk images", Bytes = q.Size, Locked = !q.OptedIn,
+                Reason = q.OptedIn ? "Opted in: restored only when it is still validly signed (checked online) and Defender found nothing."
+                    : $"{DescribeQuarantine(q.Reason)} Signature: {q.SignatureStatus}{(q.Signer is { } s ? $" ({s})" : "")}.",
+            });
+        return list;
+    }
+
+    static string DescribeQuarantine(string code) =>
+        Enum.GetValues<QuarantineReason>().FirstOrDefault(r => r != QuarantineReason.None && QuarantineRules.Code(r) == code) is var r and not QuarantineReason.None
+            ? QuarantineRules.Describe(r) : "Kept out.";
 
     public ItemResult Backup(BackupContext context, BackupStore store, IReadOnlyList<PlanEntry> selected, CancellationToken ct)
     {

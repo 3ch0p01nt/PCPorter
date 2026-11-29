@@ -33,7 +33,7 @@ public sealed record BrowsersPayload(IReadOnlyList<BrowserProfileExport> Profile
 /// the owner exports them with the browser's own Export, and <see cref="PickUpPasswordExports"/> moves that CSV from
 /// Downloads into secrets\ and deletes the original (no Recycle Bin). From an old drive: a checklist entry instead.
 /// </summary>
-public sealed partial class BrowsersItem : IBackupItem
+public sealed partial class BrowsersItem : IBackupItem, IRestorePreview
 {
     public const string ItemId = "browsers", PayloadKey = "browsers", PasswordFolder = "browsers";
     const long MaxManifestBytes = 1 << 20;
@@ -46,6 +46,37 @@ public sealed partial class BrowsersItem : IBackupItem
 
     public IReadOnlyList<PlanEntry> Inventory(BackupContext context, CancellationToken ct) =>
         Profiles(context, []).Select(p => new PlanEntry(Id, Key(p.Profile), $"{p.Profile.Browser} ({p.Profile.Name}) of {p.User}")).ToList();
+
+    /// <summary>
+    /// Guided steps (plan 7.6): each profile's bookmarks file on its browser's import page, password exports (imported,
+    /// then deleted), extensions as a checklist line (never copied).
+    /// </summary>
+    public IReadOnlyList<RestoreAction> Preview(RestoreContext context, CancellationToken ct)
+    {
+        if (context.Backup.Payload(Id, PayloadKey) is not { } json) return [];
+        var p = ItemJson.Read<BrowsersPayload>(json);
+        var list = new List<RestoreAction>();
+        foreach (var b in p.Profiles)
+        {
+            if (b.BookmarksFile is not null)
+                list.Add(new RestoreAction(Id, $"bookmarks:{b.User}:{b.Browser}:{b.Profile}", $"{b.Bookmarks} bookmark(s) into {b.Browser} ({b.User}, {b.Profile})", ItemJson.Write(b), true)
+                {
+                    Group = "bookmarks", GroupLabel = "Bookmarks (PCPorter opens the import page)", Reason = $"Import page: {b.ImportPage}",
+                });
+            if (b.Extensions.Count > 0)
+                list.Add(new RestoreAction(Id, $"extensions:{b.User}:{b.Browser}:{b.Profile}", $"{b.Extensions.Count} extension(s) of {b.Browser} ({b.User})", ItemJson.Write(b.Extensions), false)
+                {
+                    Group = "extensions", GroupLabel = "Extensions (checklist: add them again from the store)", Locked = true,
+                    Reason = b.Extensions.Count(x => x.Flag is not null) is > 0 and var n ? $"{n} need a look first (not from a store)." : "Extensions are never copied.",
+                });
+        }
+        foreach (var x in p.PasswordExports)
+            list.Add(new RestoreAction(Id, "passwords:" + x.StoredAt, $"Passwords exported from {x.Source} ({x.User})", ItemJson.Write(x), true)
+            {
+                Group = "passwords", GroupLabel = "Passwords (imported on the browser's page, then the file is deleted)",
+            });
+        return list;
+    }
 
     public ItemResult Backup(BackupContext context, BackupStore store, IReadOnlyList<PlanEntry> selected, CancellationToken ct)
     {

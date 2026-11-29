@@ -56,7 +56,7 @@ public sealed record WingetSourceDetails(
 /// antivirus is a checklist entry (never installed automatically); user-only packages are marked. Writes apps.json and
 /// apps\winget-import.json (reliable matches only, winget's export format; <c>winget export</c> is never run).
 /// </summary>
-public sealed partial class AppsItem(Func<BackupContext, IReadOnlyList<InstalledApp>>? apps = null) : IBackupItem
+public sealed partial class AppsItem(Func<BackupContext, IReadOnlyList<InstalledApp>>? apps = null) : IBackupItem, IRestorePreview
 {
     public const string Folder = "apps";
     public const string AppsKey = "apps", UserOnlyKey = "user-only", ImportFileName = "winget-import.json", AppsFileName = "apps.json";
@@ -110,6 +110,44 @@ public sealed partial class AppsItem(Func<BackupContext, IReadOnlyList<Installed
             all.AddRange(UserAssist.Read(oldPc.OpenHive(Collectors.Sources.Hive.NtUser, u), oldPc.OriginalSystemDrive, u.OriginalPath));
         return all;
     }
+
+    // ---- restore preview (task 3.5) ----
+
+    /// <summary>
+    /// The review's apps: winget and Store apps ticked as the backup chose (name matches marked "probably" and apps not
+    /// used in a year stay unticked), user-only apps locked when PCPorter runs as another account (they would land in
+    /// the wrong profile), everything else a checklist line (vendor link, launcher, package manager) or skipped with why.
+    /// </summary>
+    public IReadOnlyList<RestoreAction> Preview(RestoreContext context, CancellationToken ct)
+    {
+        if (context.Backup.Payload(Id, AppsKey) is not { } json) return [];
+        var list = new List<RestoreAction>();
+        foreach (var a in ItemJson.Read<AppsPayload>(json).Apps)
+        {
+            var step = new RestoreAction(Id, Key(a), a.Name, ItemJson.Write(a), a.Selected) { Group = a.Plan.ToString().ToLowerInvariant(), GroupLabel = PlanLabel(a.Plan), Reason = a.Reason };
+            list.Add(a.Plan switch
+            {
+                AppPlan.Winget or AppPlan.Store when a.UserOnly && !context.Target.CallerIsUser =>
+                    step with { Selected = false, Locked = true, Reason = "Installs for one user only: install it after signing in with your own account (Finish my move)." },
+                AppPlan.Winget or AppPlan.Store when a.NotUsedInAYear == true => step with { Selected = false, Reason = a.Reason ?? "Not used on the old PC for over a year." },
+                AppPlan.Winget or AppPlan.Store => step,
+                AppPlan.Skip => step with { Selected = false, Locked = true },
+                _ => step with { Selected = false, Locked = true, Reason = a.Reason ?? (a.Link is { } l ? $"On the checklist: {l}" : "On the checklist.") },
+            });
+        }
+        return list;
+    }
+
+    static string PlanLabel(AppPlan plan) => plan switch
+    {
+        AppPlan.Winget => "Installed fresh with winget",
+        AppPlan.Store => "Installed from the Microsoft Store",
+        AppPlan.Launcher => "Reinstalled from their launcher (checklist)",
+        AppPlan.PackageManager => "Reinstalled with their package manager (checklist)",
+        AppPlan.Vendor => "From the maker's website (checklist)",
+        AppPlan.Checklist => "Checklist only",
+        _ => "Not reinstalled",
+    };
 
     public ItemResult Backup(BackupContext context, BackupStore store, IReadOnlyList<PlanEntry> selected, CancellationToken ct)
     {

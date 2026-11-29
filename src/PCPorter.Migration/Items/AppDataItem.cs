@@ -32,7 +32,7 @@ public sealed record AppDataPayload(string RuleId, string Name, IReadOnlyList<st
 /// them back over the fresh install's defaults, with undo. A file whose copy starts like a program (MZ) is never part
 /// of an app's data, whatever the quarantine setting.
 /// </summary>
-public sealed class AppDataItem : IBackupItem
+public sealed class AppDataItem : IBackupItem, IRestorePreview
 {
     public const string ItemId = "appdata";
     const int MaxRegistryDepth = 8, MaxRegistryValues = 5000;
@@ -51,6 +51,32 @@ public sealed class AppDataItem : IBackupItem
             ct.ThrowIfCancellationRequested();
             if (profiles.Any(p => rule.Files.Any(f => Present(p.ReadPath, f.ProfileRelative))) || rule.Registry.Count > 0 && RegistryPresent(context.OldPc, rule))
                 list.Add(new PlanEntry(Id, rule.Id, rule.Name));
+        }
+        return list;
+    }
+
+    /// <summary>
+    /// Per-app data (plan 7.3): each rule per user, put back over the fresh install's defaults after the app is installed
+    /// (it overwrites, with undo). Only for the old user paired with the signed-in account; other users get it through
+    /// Finish my move.
+    /// </summary>
+    public IReadOnlyList<RestoreAction> Preview(RestoreContext context, CancellationToken ct)
+    {
+        var list = new List<RestoreAction>();
+        foreach (var key in context.Backup.PayloadKeys(Id))
+        {
+            ct.ThrowIfCancellationRequested();
+            if (context.Backup.Payload(Id, key) is not { } json) continue;
+            var p = ItemJson.Read<AppDataPayload>(json);
+            foreach (var u in p.Users.Where(u => u.Files.Count > 0 || u.Registry.Count > 0))
+            {
+                var (now, why) = Restore.RestorePreviews.SettingsFor(context, u.Sid, u.User);
+                list.Add(new RestoreAction(Id, $"{p.RuleId}:{u.User}", $"{p.Name} ({u.User})", ItemJson.Write(new { rule = p.RuleId, user = u.User }), now)
+                {
+                    Group = p.RuleId, GroupLabel = p.Name, Bytes = u.Files.Sum(f => f.Size), Locked = !now,
+                    Reason = why ?? (p.RestoreAfterInstall ? $"After {p.Name} is installed; it replaces the new install's defaults (undo keeps them)." : "Replaces what is there (undo keeps it)."),
+                });
+            }
         }
         return list;
     }

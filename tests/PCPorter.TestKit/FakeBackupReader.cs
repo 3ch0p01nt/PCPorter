@@ -70,6 +70,7 @@ public sealed class FakeBackupReader(string scanRoot = @"E:\PCPorter\OLDPC_20261
     public string? Meta(string key) => null;
     public IReadOnlyList<BackupUser> Users() => _users;
     public string? Payload(string itemId, string key) => _payloads.GetValueOrDefault((itemId, key));
+    public IReadOnlyList<string> PayloadKeys(string itemId) => _payloads.Keys.Where(k => k.Item1 == itemId).Select(k => k.Item2).Order(StringComparer.Ordinal).ToList();
     public IReadOnlyList<BackupEntry> Entries(string? itemId = null, EntryStatus? status = null) =>
         _rows.Where(e => (itemId is null || e.ItemId == itemId) && (status is null || e.Status == status)).ToList();
     public IReadOnlyList<QuarantineRow> Quarantine() => _quarantine;

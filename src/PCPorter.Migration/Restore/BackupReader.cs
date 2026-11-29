@@ -23,6 +23,8 @@ public interface IBackupReader : IDisposable
     string? Meta(string key);
     IReadOnlyList<BackupUser> Users();
     string? Payload(string itemId, string key);
+    /// <summary>The keys an item saved payloads under (one per app rule, for example).</summary>
+    IReadOnlyList<string> PayloadKeys(string itemId);
     /// <summary>The rows; <see cref="EntryStatus.Copied"/> ones can be restored (on an old drive: what the excludes and quarantine let through).</summary>
     IReadOnlyList<BackupEntry> Entries(string? itemId = null, EntryStatus? status = null);
     IReadOnlyList<QuarantineRow> Quarantine();
@@ -64,6 +66,7 @@ public sealed class FolderBackupReader : IBackupReader
     public string? Meta(string key) => _store.GetMeta(key);
     public IReadOnlyList<BackupUser> Users() => _store.Users();
     public string? Payload(string itemId, string key) => _store.Payload(itemId, key);
+    public IReadOnlyList<string> PayloadKeys(string itemId) => _store.PayloadKeys(itemId);
     public IReadOnlyList<BackupEntry> Entries(string? itemId = null, EntryStatus? status = null) => _store.Entries(itemId, status);
     public IReadOnlyList<QuarantineRow> Quarantine() => _store.Quarantine();
     public string ScanPathOf(BackupEntry entry) => Path.Combine(_folder, entry.ItemId, entry.StoredRelPath);
@@ -187,6 +190,7 @@ public sealed class OldDriveReader : IBackupReader
     public string? Meta(string key) => _store.GetMeta(key);
     public IReadOnlyList<BackupUser> Users() => _store.Users();
     public string? Payload(string itemId, string key) => _store.Payload(itemId, key);
+    public IReadOnlyList<string> PayloadKeys(string itemId) => _store.PayloadKeys(itemId);
     public IReadOnlyList<BackupEntry> Entries(string? itemId = null, EntryStatus? status = null) => _store.Entries(itemId, status);
     public IReadOnlyList<QuarantineRow> Quarantine() => _store.Quarantine();
     public string ScanPathOf(BackupEntry entry) => entry.SourcePath;

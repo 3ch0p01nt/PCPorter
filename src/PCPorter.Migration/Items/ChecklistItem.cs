@@ -38,7 +38,7 @@ public sealed record ChecklistInput(bool FromRunningPc)
 /// browser passwords, built from the other items' payloads, so it runs last. From an old drive the steps the running
 /// old PC would have done automatically are marked <see cref="ChecklistEntry.LiveOnly"/>.
 /// </summary>
-public sealed partial class ChecklistItem(IProcessRunner? processes = null) : IBackupItem
+public sealed partial class ChecklistItem(IProcessRunner? processes = null) : IBackupItem, IRestorePreview
 {
     public const string ItemId = "checklist", PayloadKey = "checklist";
 
@@ -62,6 +62,16 @@ public sealed partial class ChecklistItem(IProcessRunner? processes = null) : IB
     public ItemCategory Category => ItemCategory.Checklist;
 
     public IReadOnlyList<PlanEntry> Inventory(BackupContext context, CancellationToken ct) => [new PlanEntry(Id, PayloadKey, "Checklist of manual steps")];
+
+    /// <summary>Checklist lines are shown in the review but never ticked: they are done by hand (plan 7.7).</summary>
+    public IReadOnlyList<RestoreAction> Preview(RestoreContext context, CancellationToken ct)
+    {
+        if (context.Backup.Payload(Id, PayloadKey) is not { } json) return [];
+        return ItemJson.Read<ChecklistPayload>(json).Entries.Select(e => new RestoreAction(Id, e.Id, e.Title, ItemJson.Write(e), false)
+        {
+            Group = e.Section, GroupLabel = e.Section, Locked = true, Reason = e.Detail,
+        }).ToList();
+    }
 
     public ItemResult Backup(BackupContext context, BackupStore store, IReadOnlyList<PlanEntry> selected, CancellationToken ct)
     {

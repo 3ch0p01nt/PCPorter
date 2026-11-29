@@ -65,7 +65,7 @@ public interface ISettingsGroup
 /// The Windows settings item (plan 7.4, 7.5): every group's settings of each backed-up user, read-only from the old
 /// PC's registry and files (live: the running PC's hives; old drive: its hive files), into one payload per group.
 /// </summary>
-public sealed class SettingsItem(IReadOnlyList<ISettingsGroup>? groups = null, SettingsTools? tools = null) : IBackupItem
+public sealed class SettingsItem(IReadOnlyList<ISettingsGroup>? groups = null, SettingsTools? tools = null) : IBackupItem, IRestorePreview
 {
     public const string ItemId = "settings";
 
@@ -77,6 +77,46 @@ public sealed class SettingsItem(IReadOnlyList<ISettingsGroup>? groups = null, S
 
     public IReadOnlyList<PlanEntry> Inventory(BackupContext context, CancellationToken ct) =>
         context.OldPc is null ? [] : _groups.Select(g => new PlanEntry(Id, g.Id, g.Label)).ToList();
+
+    /// <summary>
+    /// Windows settings per group (plan 7.4): applied now for the old user paired with the signed-in account, by Finish my
+    /// move for other accounts (no other user's hive is loaded); machine-wide values (fonts, environment) once for this PC.
+    /// </summary>
+    public IReadOnlyList<RestoreAction> Preview(RestoreContext context, CancellationToken ct)
+    {
+        var list = new List<RestoreAction>();
+        foreach (var group in _groups)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (context.Backup.Payload(Id, group.Id) is not { } json) continue;
+            using var doc = System.Text.Json.JsonDocument.Parse(json);
+            var root = doc.RootElement;
+            bool any = false;
+            if (root.TryGetProperty("users", out var users) && users.ValueKind == System.Text.Json.JsonValueKind.Array)
+                foreach (var u in users.EnumerateArray())
+                {
+                    var name = u.TryGetProperty("user", out var n) ? n.GetString() : null;
+                    var sid = u.TryGetProperty("sid", out var s) ? s.GetString() : null;
+                    var (now, why) = Restore.RestorePreviews.SettingsFor(context, sid, name);
+                    list.Add(new RestoreAction(Id, $"{group.Id}:{name}", $"{group.Label} ({name})", ItemJson.Write(new { group = group.Id, user = name }), now)
+                    {
+                        Group = group.Id, GroupLabel = group.Label, Locked = !now, Reason = why,
+                    });
+                    any = true;
+                }
+            if (root.TryGetProperty("machine", out var machine) && machine.ValueKind == System.Text.Json.JsonValueKind.Array && machine.GetArrayLength() > 0)
+            {
+                list.Add(new RestoreAction(Id, $"{group.Id}:machine", $"{group.Label} (this PC)", ItemJson.Write(new { group = group.Id, machine = true }), true)
+                {
+                    Group = group.Id, GroupLabel = group.Label,
+                });
+                any = true;
+            }
+            if (!any)
+                list.Add(new RestoreAction(Id, group.Id, group.Label, ItemJson.Write(new { group = group.Id }), true) { Group = group.Id, GroupLabel = group.Label });
+        }
+        return list;
+    }
 
     public ItemResult Backup(BackupContext context, BackupStore store, IReadOnlyList<PlanEntry> selected, CancellationToken ct)
     {

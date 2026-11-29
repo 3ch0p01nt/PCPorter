@@ -80,7 +80,7 @@ public sealed class CurrentUserCertificateExporter : ICertificateExporter
 /// moved into secrets\; nothing is left in %TEMP%. With "Back up secrets" off (the excludes' "secrets" category) nothing
 /// is written. Nothing secret goes into the payload: only names, kinds and where the files are.
 /// </summary>
-public sealed class SecretsItem(IProcessRunner? processes = null, ICertificateExporter? certificates = null) : IBackupItem
+public sealed class SecretsItem(IProcessRunner? processes = null, ICertificateExporter? certificates = null) : IBackupItem, IRestorePreview
 {
     public const string PayloadKey = "secrets";
     public const string WifiFolder = "wifi", CertificatesFolder = "certificates", VpnFolder = "vpn";
@@ -152,6 +152,41 @@ public sealed class SecretsItem(IProcessRunner? processes = null, ICertificateEx
         if (!kept) notes.Add("\"Back up secrets\" was off: Wi-Fi passwords, certificates, keys and password exports were not backed up.");
         store.SavePayload(Id, PayloadKey, ItemJson.Write(new SecretsPayload(kept, wifi, certs, files, vpn, checklist, notes)));
         return new ItemResult(notes);
+    }
+
+    // ---- restore preview (task 3.5) ----
+
+    /// <summary>
+    /// The review's secrets: secret files (keys, vaults) into the paired user's folders like other files, Wi-Fi networks
+    /// (one whose password was not kept: "enter it again"), certificates with private keys, VPN phonebooks. One locked
+    /// line when the owner switched "Back up secrets" off.
+    /// </summary>
+    public IReadOnlyList<RestoreAction> Preview(RestoreContext context, CancellationToken ct)
+    {
+        if (context.Backup.Payload(Id, PayloadKey) is not { } json) return [];
+        var p = ItemJson.Read<SecretsPayload>(json);
+        if (!p.Kept)
+            return [new RestoreAction(Id, "off", "Secrets were not backed up", "{}", false) { Group = "off", GroupLabel = "Secrets", Locked = true, Reason = "\"Back up secrets\" was off." }];
+        var list = new List<RestoreAction>();
+        foreach (var e in context.Backup.Entries(Id, EntryStatus.Copied).Where(e => e.Kind == EntryKind.File))
+            list.Add(Restore.RestorePreviews.FileStep(context, Id, e, "files", "Keys, vaults and password files"));
+        foreach (var w in p.Wifi)
+            list.Add(new RestoreAction(Id, "wifi:" + w.Name, $"Wi-Fi \"{w.Name}\"", ItemJson.Write(w), w.StoredAt is not null)
+            {
+                Group = WifiFolder, GroupLabel = "Wi-Fi networks", Locked = w.StoredAt is null,
+                Reason = w.HasKey ? null : w.Authentication is "open" ? "An open network." : "Its password was not kept: enter it again when you connect.",
+            });
+        foreach (var c in p.Certificates)
+            list.Add(new RestoreAction(Id, "certificate:" + c.Thumbprint, $"Certificate \"{c.Subject}\"", ItemJson.Write(c), c.StoredAt is not null)
+            {
+                Group = CertificatesFolder, GroupLabel = "Certificates with private keys", Locked = c.StoredAt is null, Reason = c.NotExportable,
+            });
+        foreach (var v in p.Vpn)
+            list.Add(new RestoreAction(Id, "vpn:" + v.Scope, $"VPN connections ({v.Scope})", ItemJson.Write(v), true)
+            {
+                Group = VpnFolder, GroupLabel = "VPN connections", Reason = "Their passwords are entered again on the new PC.",
+            });
+        return list;
     }
 
     static string Original(BackupContext context, string relPath) =>

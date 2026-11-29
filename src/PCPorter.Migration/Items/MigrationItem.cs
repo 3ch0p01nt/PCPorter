@@ -59,10 +59,31 @@ public interface IBackupItem
 /// What an item may use on the restore side: the backup (read-only: a backup folder, or the old drive read directly)
 /// and the new PC, only through the target.
 /// </summary>
-public sealed record RestoreContext(Restore.IBackupReader Backup, ITargetSystem Target);
+public sealed record RestoreContext(Restore.IBackupReader Backup, ITargetSystem Target)
+{
+    /// <summary>Where each old user goes (task 3.4); none: nothing of a user's profile is restored.</summary>
+    public IReadOnlyList<Restore.UserPair> Pairs { get; init; } = [];
+    /// <summary>Rows Defender found a threat in (task 3.3): never restored.</summary>
+    public IReadOnlySet<(string ItemId, string RelPath)> Blocked { get; init; } = new HashSet<(string, string)>();
+}
+
+/// <summary>A file the restore would write, against what is there: nothing, the same file, or a different one (both are kept).</summary>
+public enum FileConflict { None, Identical, Different }
 
 /// <summary>One step a restore would take, as the review lists it (dry run).</summary>
-public sealed record RestoreAction(string ItemId, string Key, string Label, string Json, bool Selected = true);
+/// <param name="Selected">Ticked by the safe defaults.</param>
+public sealed record RestoreAction(string ItemId, string Key, string Label, string Json, bool Selected = true)
+{
+    /// <summary>The review group (a user's folder, a settings group, an app source); its label for the tree.</summary>
+    public string Group { get; init; } = "";
+    public string? GroupLabel { get; init; }
+    public long? Bytes { get; init; }
+    public FileConflict Conflict { get; init; }
+    /// <summary>Why it is ticked or not, in plain words.</summary>
+    public string? Reason { get; init; }
+    /// <summary>The owner cannot tick it (checklist only, blocked, another account's move).</summary>
+    public bool Locked { get; init; }
+}
 
 /// <summary>What undoes one restored action (journalled before the next action starts).</summary>
 public sealed record UndoRecord(string ItemId, string Key, string Json);
@@ -73,11 +94,19 @@ public sealed record ActionResult(bool Ok, string? Error, UndoRecord? Undo)
     public static ActionResult Failed(string error) => new(false, error, null);
 }
 
-/// <summary>The restore half (Phase 3/4). <see cref="Preview"/> never writes (hard rule 9).</summary>
-public interface IRestoreItem
+/// <summary>
+/// The dry run of an item's restore (task 3.5): what it would do, for the review and <c>--plan-only</c>. It may read the
+/// backup and the new PC, never write (hard rule 9).
+/// </summary>
+public interface IRestorePreview
 {
     string Id { get; }
     IReadOnlyList<RestoreAction> Preview(RestoreContext context, CancellationToken ct);
+}
+
+/// <summary>The restore half (Phase 4): the preview, the restore of one action, its undo.</summary>
+public interface IRestoreItem : IRestorePreview
+{
     ActionResult Restore(RestoreContext context, RestoreAction action, CancellationToken ct);
     void Undo(RestoreContext context, UndoRecord undo, CancellationToken ct);
 }
@@ -90,7 +119,7 @@ public interface IMigrationItem : IBackupItem, IRestoreItem
 {
     new string Id { get; }
     string IBackupItem.Id => Id;
-    string IRestoreItem.Id => Id;
+    string IRestorePreview.Id => Id;
 }
 
 /// <summary>The items of a run, by id. Ids are unique, valid, and never a backup folder name the engine owns.</summary>
@@ -123,4 +152,7 @@ public sealed partial class ItemRegistry
 
     /// <summary>The restore half of the item that wrote a payload; null when it has none (yet).</summary>
     public IRestoreItem? RestoreItem(string id) => _byId.GetValueOrDefault(id) as IRestoreItem;
+
+    /// <summary>The dry run of the item that wrote a payload; null when it has none (yet).</summary>
+    public IRestorePreview? Preview(string id) => _byId.GetValueOrDefault(id) as IRestorePreview;
 }

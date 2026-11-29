@@ -162,6 +162,10 @@ public sealed class BackupStore : IDisposable
         lock (_gate) return Scalar("SELECT json FROM item_payloads WHERE item_id = $i AND key = $k", ("$i", itemId), ("$k", key)) as string;
     }
 
+    /// <summary>The keys an item saved payloads under (one per rule or group), sorted.</summary>
+    public List<string> PayloadKeys(string itemId) =>
+        Query("SELECT key FROM item_payloads WHERE item_id = $i ORDER BY key", r => r.GetString(0), ("$i", itemId));
+
     public void AddQuarantine(QuarantineRow q) =>
         Write("""
             INSERT INTO quarantine(source_path, size, sha256, reason, signature_status, signer, opted_in) VALUES ($p, $sz, $h, $r, $ss, $sg, $o)

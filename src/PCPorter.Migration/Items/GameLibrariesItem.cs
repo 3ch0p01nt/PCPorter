@@ -31,7 +31,7 @@ public sealed record GameLibrariesPayload(string? SteamRoot, KeptFile? LibraryFo
 /// copied (they are reinstalled by the launcher, or a library drive is plugged into the new PC); with these files the
 /// launcher finds a library's games again instead of downloading them. Read-only; files are size-capped.
 /// </summary>
-public sealed class GameLibrariesItem : IBackupItem
+public sealed class GameLibrariesItem : IBackupItem, IRestorePreview
 {
     public const string ItemId = "game-libraries", PayloadKey = "libraries";
     const long MaxFileBytes = 1 << 20;
@@ -45,6 +45,26 @@ public sealed class GameLibrariesItem : IBackupItem
         var p = Read(context.RequireOldPc(), ct);
         return [.. p.Steam.Select(l => new PlanEntry(Id, "steam:" + l.Path, $"Steam library {l.Path}: {l.Games.Count} game(s)", Note: l.Read ? null : "On another drive of the old PC.")),
                 .. p.Epic.Select(g => new PlanEntry(Id, "epic:" + g.AppName, $"Epic: {g.DisplayName ?? g.AppName}"))];
+    }
+
+    /// <summary>Steam and Epic libraries re-linked after the launcher is installed (plan 7.3); the games themselves are not copied.</summary>
+    public IReadOnlyList<RestoreAction> Preview(RestoreContext context, CancellationToken ct)
+    {
+        if (context.Backup.Payload(Id, PayloadKey) is not { } json) return [];
+        var p = ItemJson.Read<GameLibrariesPayload>(json);
+        var list = new List<RestoreAction>();
+        foreach (var lib in p.Steam)
+            list.Add(new RestoreAction(Id, "steam:" + lib.Path, $"Steam library {lib.Path}: {lib.Games.Count} game(s)", ItemJson.Write(lib), lib.Read && lib.Games.Count > 0)
+            {
+                Group = "steam", GroupLabel = "Steam (after Steam is installed)", Locked = !lib.Read,
+                Reason = lib.Read ? "Re-linked: plug the library drive in, or Steam downloads the games again." : "On another drive of the old PC: only its path is known.",
+            });
+        foreach (var g in p.Epic)
+            list.Add(new RestoreAction(Id, "epic:" + g.AppName, $"Epic game {g.DisplayName ?? g.AppName}", ItemJson.Write(g), true)
+            {
+                Group = "epic", GroupLabel = "Epic Games (after the launcher is installed)", Reason = g.InstallLocation is { } l ? $"Was at {l}." : null,
+            });
+        return list;
     }
 
     public ItemResult Backup(BackupContext context, BackupStore store, IReadOnlyList<PlanEntry> selected, CancellationToken ct)
