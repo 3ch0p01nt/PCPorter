@@ -1,5 +1,6 @@
 using PCPorter.Collectors.Sources;
 using PCPorter.Migration.Items;
+using PCPorter.Migration.Restore;
 using PCPorter.Migration.Target;
 
 namespace PCPorter.Migration.Settings;
@@ -299,6 +300,117 @@ public sealed class SoundRestore() : RegistryGroupRestore(WindowsSettings.Sound)
     }
 }
 
+/// <summary>
+/// Startup apps and non-Microsoft scheduled tasks (task 4.4h, plan 6, 7.4): only for a program that is on the new PC
+/// (an app the run installed, or one the PC had), never one the Health report flagged, never one whose command held
+/// a password (it was masked). Startup apps of the old user paired with the signed-in account (and those of all
+/// users) go to that user's Run key; unsigned ones are added turned off (StartupApproved) until the owner reviews
+/// them. Tasks are registered for the signed-in user from their saved XML, unsigned ones disabled; undo removes the
+/// tasks it made. Other users' startup apps wait for Finish my move.
+/// </summary>
+public sealed class StartupRestore : ISettingsRestore
+{
+    public const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    public const string ApprovedKey = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
+    /// <summary>StartupApproved data for "turned off" (the first byte 03; Task Manager writes the time it was turned off after it).</summary>
+    static readonly byte[] TurnedOff = [0x03, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+
+    public string GroupId => StartupGroup.GroupId;
+
+    public UndoRecord? Restore(SettingsRestoreContext context, CancellationToken ct)
+    {
+        var payload = ItemJson.Read<StartupPayload>(context.Json);
+        var paired = context.Restore.Pairs.FirstOrDefault(p => p.Mode == PairMode.Pair)?.Old.Name;
+        int apps = 0;
+        foreach (var a in payload.Apps)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (a.User is { } u && !string.Equals(u, paired, StringComparison.OrdinalIgnoreCase)) { context.Notes.Add($"{a.Name} (started for {u}): restored by Finish my move when {u}'s account is set up."); continue; }
+            if (Why(context, a.Flagged, a.Disabled, a.Command, a.Program) is { } why) { context.Notes.Add($"{a.Name}: {why}"); continue; }
+            if (a.Location.Contains("RunOnce", StringComparison.OrdinalIgnoreCase) || a.Name.Length == 0 || a.Name.Any(char.IsControl)) continue;
+            if (context.Target.GetValue(RegistryRoot.User, RunKey, a.Name) is not null) { context.Notes.Add($"{a.Name} already starts with Windows here."); continue; }
+            context.Target.SetValue(RegistryRoot.User, RunKey, a.Name, TargetValue.String(a.Command));
+            if (a.Unsigned)
+            {
+                context.Target.SetValue(RegistryRoot.User, ApprovedKey, a.Name, new TargetValue(RegType.Binary, TurnedOff));
+                context.Notes.Add($"{a.Name} is not signed: it is added turned off. Turn it on in Settings > Apps > Startup once you have checked it.");
+            }
+            if (a.User is null) context.Notes.Add($"{a.Name} started for every user on the old PC; here it starts for you.");
+            apps++;
+        }
+
+        var made = new List<string>();
+        foreach (var t in payload.Tasks)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (Why(context, t.Flagged, t.Disabled, t.Command, t.Program) is { } why) { context.Notes.Add($"Task {t.Path}: {why}"); continue; }
+            if (t.Definition is not { } xml) { context.Notes.Add($"Task {t.Path}: its settings were not kept; set it up again by hand."); continue; }
+            if (!IsTaskPath(t.Path)) { context.Notes.Add($"Task {t.Path}: not a task name PCPorter makes."); continue; }
+            if (context.Tools.Tasks is not { } tasks) { context.Notes.Add($"Task {t.Path}: set it up again in Task Scheduler."); continue; }
+            if (tasks.Exists(t.Path)) { context.Notes.Add($"Task {t.Path} is already on this PC."); continue; }
+            if (t.Unsigned)
+            {
+                if (Disabled(xml) is not { } off) { context.Notes.Add($"Task {t.Path}: its settings could not be read; set it up again by hand."); continue; }
+                xml = off;
+            }
+            tasks.Register(t.Path, xml, context.Target.UserSid);
+            made.Add(t.Path);
+            if (t.Unsigned) context.Notes.Add($"Task {t.Path} is not signed: it is added turned off until you check it.");
+        }
+        context.Notes.Insert(0, $"{apps} startup app(s) and {made.Count} task(s) restored (only for apps that are on this PC).");
+        return made.Count == 0 ? null : new UndoRecord("", "tasks", ItemJson.Write(made));
+    }
+
+    public void Undo(RestoreContext context, SettingsRestoreTools tools, UndoRecord undo, CancellationToken ct)
+    {
+        var names = ItemJson.Read<List<string>>(undo.Json);
+        var tasks = tools.Tasks ?? throw new InvalidOperationException("The Task Scheduler is needed to remove the tasks this run made.");
+        foreach (var name in names.Where(IsTaskPath)) tasks.Delete(name);
+    }
+
+    /// <summary>Why an entry is not restored; null when it is.</summary>
+    static string? Why(SettingsRestoreContext context, string? flagged, bool disabled, string command, string? program)
+    {
+        if (flagged is not null) return $"flagged on the old PC ({flagged}); not carried over.";
+        if (disabled) return "it was turned off on the old PC.";
+        if (command.Contains("***", StringComparison.Ordinal)) return "its command held a password; set it up again by hand.";
+        if (program is null) return "its program is unknown; not carried over.";
+        bool there;
+        try { there = context.Target.FileExists(program); }
+        catch (TargetRefusedException) { there = false; }
+        return there ? null : $"{program} is not on this PC (the app was not installed).";
+    }
+
+    /// <summary>\Folder\Name below the root, never under \Microsoft (Windows' own tasks), plain names only.</summary>
+    public static bool IsTaskPath(string path)
+    {
+        if (!path.StartsWith('\\') || path.Length > 260) return false;
+        var segments = path[1..].Split('\\');
+        if (segments.Any(s => s.Length == 0 || s is "." or ".." || s.Any(c => char.IsControl(c) || c is '/' or ':' or '*' or '?' or '"' or '<' or '>' or '|'))) return false;
+        return segments.Length == 1 || !segments[0].Equals("Microsoft", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>The task's XML with Settings/Enabled false; null when it is not a task definition.</summary>
+    static string? Disabled(string xml)
+    {
+        try
+        {
+            var doc = new System.Xml.XmlDocument { XmlResolver = null, PreserveWhitespace = true };
+            using (var reader = System.Xml.XmlReader.Create(new StringReader(xml), new System.Xml.XmlReaderSettings { DtdProcessing = System.Xml.DtdProcessing.Prohibit, XmlResolver = null }))
+                doc.Load(reader);
+            if (doc.DocumentElement is not { LocalName: "Task" } root) return null;
+            var ns = root.NamespaceURI;
+            var settings = root.ChildNodes.OfType<System.Xml.XmlElement>().FirstOrDefault(e => e.LocalName == "Settings") ?? (System.Xml.XmlElement)root.AppendChild(doc.CreateElement("Settings", ns))!;
+            var enabled = settings.ChildNodes.OfType<System.Xml.XmlElement>().FirstOrDefault(e => e.LocalName == "Enabled") ?? (System.Xml.XmlElement)settings.AppendChild(doc.CreateElement("Enabled", ns))!;
+            enabled.InnerText = "false";
+            using var sw = new StringWriter();
+            doc.Save(sw);
+            return sw.ToString();
+        }
+        catch (System.Xml.XmlException) { return null; }
+    }
+}
+
 /// <summary>The groups whose restore is built, by id (the rest are restored in later steps or are checklist only).</summary>
 public static class SettingsRestores
 {
@@ -313,5 +425,6 @@ public static class SettingsRestores
         new FontsRestore(),
         new PowerRestore(),
         new SoundRestore(),
+        new StartupRestore(),
     }.ToDictionary(r => r.GroupId, StringComparer.Ordinal);
 }
