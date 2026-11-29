@@ -102,7 +102,28 @@ public static class WindowsSettings
             facts["pointerScheme"] = scheme;
     });
 
-    public static IReadOnlyList<ISettingsGroup> Groups { get; } = [Appearance, Explorer, Input];
+    /// <summary>Region formats, display languages with their keyboards (input methods), the keyboard list and the PC's time zone.</summary>
+    public static readonly RegistryGroup Region = new("region", "Region, languages and keyboards",
+    [
+        new(Hive.NtUser, @"Control Panel\International", Depth: 2),
+        new(Hive.NtUser, @"Keyboard Layout\Preload"),
+        new(Hive.NtUser, @"Keyboard Layout\Substitutes"),
+        new(Hive.NtUser, @"Keyboard Layout\Toggle"),
+        new(Hive.System, @"Control\TimeZoneInformation", ["TimeZoneKeyName", "DynamicDaylightTimeDisabled"]),
+    ], (_, _, values, _, facts, _, _) =>
+    {
+        const string International = SettingsRead.UserLabel + @"\Control Panel\International";
+        if (values.FirstOrDefault(v => v is { Key: International, Name: "LocaleName" })?.Text is { Length: > 0 } locale) facts["locale"] = locale;
+        if (values.FirstOrDefault(v => v is { Key: International + @"\User Profile", Name: "Languages" })?.Items is { Count: > 0 } languages)
+            facts["languages"] = string.Join(", ", languages);
+        if (values.Count(v => v.Key == SettingsRead.UserLabel + @"\Keyboard Layout\Preload") is > 0 and var keyboards)
+            facts["keyboards"] = keyboards.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    }, (context, facts, _) =>
+    {
+        if (context.ControlSet()?.Open(@"Control\TimeZoneInformation")?.GetString("TimeZoneKeyName") is { Length: > 0 } zone) facts["timeZone"] = zone;
+    });
+
+    public static IReadOnlyList<ISettingsGroup> Groups { get; } = [Appearance, Explorer, Input, Region];
 
     /// <summary>The jump list file that holds the Quick Access pins (an OLE compound file).</summary>
     public const string QuickAccessJumpList = @"AppData\Roaming\Microsoft\Windows\Recent\AutomaticDestinations\f01b4d95cf55d32a.automaticDestinations-ms";

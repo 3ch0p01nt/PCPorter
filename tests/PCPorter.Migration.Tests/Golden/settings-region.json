@@ -1,0 +1,93 @@
+{
+  "group": "region",
+  "users": [
+    {
+      "user": "bob",
+      "sid": "S-1-5-21-1111-2222-3333-1001",
+      "values": [
+        {
+          "key": "HKCU\\Control Panel\\International",
+          "name": "iFirstDayOfWeek",
+          "type": "string",
+          "text": "0"
+        },
+        {
+          "key": "HKCU\\Control Panel\\International",
+          "name": "LocaleName",
+          "type": "string",
+          "text": "en-GB"
+        },
+        {
+          "key": "HKCU\\Control Panel\\International",
+          "name": "sCurrency",
+          "type": "string",
+          "text": "£"
+        },
+        {
+          "key": "HKCU\\Control Panel\\International",
+          "name": "sShortDate",
+          "type": "string",
+          "text": "dd/MM/yyyy"
+        },
+        {
+          "key": "HKCU\\Control Panel\\International\\Geo",
+          "name": "Name",
+          "type": "string",
+          "text": "GB"
+        },
+        {
+          "key": "HKCU\\Control Panel\\International\\Geo",
+          "name": "Nation",
+          "type": "string",
+          "text": "242"
+        },
+        {
+          "key": "HKCU\\Control Panel\\International\\User Profile",
+          "name": "Languages",
+          "type": "multi-string",
+          "items": [
+            "en-GB",
+            "de-DE"
+          ]
+        },
+        {
+          "key": "HKCU\\Control Panel\\International\\User Profile\\de-DE",
+          "name": "0407:00000407",
+          "type": "d-word",
+          "text": "2"
+        },
+        {
+          "key": "HKCU\\Control Panel\\International\\User Profile\\en-GB",
+          "name": "0809:00000809",
+          "type": "d-word",
+          "text": "1"
+        },
+        {
+          "key": "HKCU\\Keyboard Layout\\Preload",
+          "name": "1",
+          "type": "string",
+          "text": "00000809"
+        },
+        {
+          "key": "HKCU\\Keyboard Layout\\Preload",
+          "name": "2",
+          "type": "string",
+          "text": "00000407"
+        },
+        {
+          "key": "HKCU\\Keyboard Layout\\Toggle",
+          "name": "Hotkey",
+          "type": "string",
+          "text": "1"
+        }
+      ],
+      "facts": {
+        "keyboards": "2",
+        "languages": "en-GB, de-DE",
+        "locale": "en-GB"
+      }
+    }
+  ],
+  "machine": [],
+  "notes": []
+}

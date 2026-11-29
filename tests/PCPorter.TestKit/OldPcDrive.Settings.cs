@@ -34,7 +34,15 @@ public sealed partial class OldPcDrive
         .Key(@"Control Panel\Cursors", k => k.Str("", "Windows Black").Exp("Arrow", @"%SystemRoot%\cursors\arrow_rl.cur").Num("Scheme Source", 2))
         .Key(@"Control Panel\Keyboard", k => k.Str("KeyboardDelay", "1").Str("KeyboardSpeed", "31").Str("InitialKeyboardIndicators", "2"))
         .Key(@"Control Panel\Desktop", k => k.Str("WheelScrollLines", "5").Str("CursorBlinkRate", "530"))
-        .Key(@"Software\Microsoft\Windows\CurrentVersion\PrecisionTouchPad", k => k.Num("ScrollDirection", 0).Num("TapsEnabled", 1));
+        .Key(@"Software\Microsoft\Windows\CurrentVersion\PrecisionTouchPad", k => k.Num("ScrollDirection", 0).Num("TapsEnabled", 1))
+        // 2.6d region, languages, keyboards
+        .Key(@"Control Panel\International", k => k.Str("LocaleName", "en-GB").Str("sShortDate", "dd/MM/yyyy").Str("sCurrency", "£").Str("iFirstDayOfWeek", "0"))
+        .Key(@"Control Panel\International\Geo", k => k.Str("Nation", "242").Str("Name", "GB"))
+        .Key(@"Control Panel\International\User Profile", k => k.Multi("Languages", "en-GB", "de-DE"))
+        .Key(@"Control Panel\International\User Profile\en-GB", k => k.Num("0809:00000809", 1))
+        .Key(@"Control Panel\International\User Profile\de-DE", k => k.Num("0407:00000407", 2))
+        .Key(@"Keyboard Layout\Preload", k => k.Str("1", "00000809").Str("2", "00000407"))
+        .Key(@"Keyboard Layout\Toggle", k => k.Str("Hotkey", "1"));
 
     /// <summary>The old PC's SYSTEM hive settings: two display configurations, the newer at 2560x1440.</summary>
     static RegSpec SystemSettings(RegSpec hive) => hive
