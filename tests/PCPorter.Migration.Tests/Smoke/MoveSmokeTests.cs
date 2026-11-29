@@ -151,11 +151,14 @@ public sealed class MoveSmokeTests
             Assert.Equal(PauseKind.DiskFull, first.Pause!.Kind);
             Assert.DoesNotContain("Exception", first.Pause.Message, StringComparison.Ordinal);
         }
+        long fillerBytes = new FileInfo(filler).Length, freeWithFiller = new DriveInfo(root).AvailableFreeSpace;
         File.Delete(filler);
+        WaitForFreeSpace(root, freeWithFiller + fillerBytes - (1 << 20));
         using (var source = LiveSource(planted))
         {
+            long freeBefore = new DriveInfo(root).AvailableFreeSpace;
             var second = new BackupRun(Options(source, folder)).Run();
-            Assert.Null(second.Pause);
+            Assert.True(second.Pause is null, $"the second run paused: {second.Pause?.Message} ({freeBefore:N0} bytes were free at its start, {new DriveInfo(root).AvailableFreeSpace:N0} at its end)");
             Assert.True(second.Verify!.Ok);
         }
     }
@@ -166,19 +169,29 @@ public sealed class MoveSmokeTests
         var planted = Plant("unplug");
         var drive = Config.Drive("exFAT");
         var folder = BackupFolderOn("exFAT", "unplug");
-        int unplugged = 0;
+        int unplugged = 0, doneAtUnplug = 0;
         var control = new ReplugControl(drive);
         using var source = LiveSource(planted);
         var options = Options(source, folder) with
         {
             Control = control,
+            // One writer, so the unplug below (which takes a second or two) holds back every copy: with the default
+            // writers the others finished all files meanwhile, and the drive went in the finishing step instead.
+            Tuning = CopyTuning.Serial,
             Progress = new SyncProgress(p =>
             {
-                if (p.Phase == BackupPhase.Copying && p.FilesDone >= Files / 3 && Interlocked.Exchange(ref unplugged, 1) == 0) Vhd.Detach(drive.Vhd);
+                if (p.Phase == BackupPhase.Copying && p.FilesDone >= Files / 3 && Interlocked.Exchange(ref unplugged, 1) == 0)
+                {
+                    doneAtUnplug = p.FilesDone;
+                    Vhd.Detach(drive.Vhd);
+                }
             }),
         };
-        var r = new BackupRun(options).Run();
+        BackupRunResult r;
+        try { r = new BackupRun(options).Run(); }
+        finally { if (!Directory.Exists(drive.Root!)) Vhd.Attach(drive.Vhd, drive.Root!); }     // the later checks need the drive
         Assert.Equal(1, unplugged);
+        Assert.True(doneAtUnplug < Files, $"the drive was unplugged after the copying ({doneAtUnplug} of {Files} files)");
         Assert.True(control.Replugged, "the run never paused for the unplugged drive");
         Assert.Null(r.Pause);
         Assert.False(r.Cancelled);
@@ -238,6 +251,17 @@ public sealed class MoveSmokeTests
             Assert.True(run.Verify!.Ok);
         }
         Assert.Equal(before, Sha256(image));
+    }
+
+    /// <summary>
+    /// A deleted file's space comes back only when the last handle on it closes, and the antivirus or the search indexer
+    /// may still be reading the new filler: wait (up to 30 s) until <paramref name="bytes"/> are free.
+    /// </summary>
+    static void WaitForFreeSpace(string root, long bytes)
+    {
+        var drive = new DriveInfo(root);
+        for (int i = 0; i < 150 && drive.AvailableFreeSpace < bytes; i++) Thread.Sleep(200);
+        Assert.True(drive.AvailableFreeSpace >= bytes, $"the space of the deleted filler did not come back ({drive.AvailableFreeSpace:N0} of {bytes:N0} bytes free)");
     }
 
     static string Sha256(string path)

@@ -192,7 +192,13 @@ if ($DryRun) {
             function Invoke-Pcp([string] $Name, [string[]] $Arguments) {
                 $stdout = Join-Path $out "$Name.out.txt"
                 & $exe @Arguments 2> (Join-Path $out "$Name.err.txt") | Out-File $stdout -Encoding utf8
-                [pscustomobject]@{ Code = $LASTEXITCODE; Json = Read-Json (Get-Content $stdout -Raw -ErrorAction SilentlyContinue) }
+                $code = $LASTEXITCODE
+                $j = Read-Json (Get-Content $stdout -Raw -ErrorAction SilentlyContinue)
+                # A finished command prints {summary, folderWarnings, exitCode}; a refused one {error, exitCode}; the
+                # plan-only review is printed as it is. The checks read the summary's fields.
+                $names = if ($j) { @($j.PSObject.Properties.Name) } else { @() }
+                if ('summary' -in $names -and 'exitCode' -in $names) { $j = $j.summary }
+                [pscustomobject]@{ Code = $code; Json = $j }
             }
             $runsRoot = Join-Path $env:ProgramData 'PCPorter\restore'
             function Get-RunCount { @(Get-ChildItem -LiteralPath $runsRoot -Directory -ErrorAction SilentlyContinue).Count }
@@ -220,9 +226,12 @@ if ($DryRun) {
                 Add-Check "B: restore --plan-only from the $fs backup (exit 0, a review, no restore run made)" ($p.Code -eq 0 -and $p.Json -and (Get-RunCount) -eq $runsBefore) "exit $($p.Code)"
             }
             if ($drives['FAT32']) {
+                # What this run wrote: the drive before and after (Part A and Windows may have left things on it already).
+                function Get-Listing([string] $Root) { @(Get-ChildItem -LiteralPath $Root -Recurse -Force -ErrorAction SilentlyContinue | Where-Object FullName -notlike '*\System Volume Information*' | ForEach-Object FullName) }
+                $before = Get-Listing $drives['FAT32'].Root
                 $f = Invoke-Pcp 'backup-FAT32' 'backup', '--offline', $oldOnSource, '--out', $drives['FAT32'].Root, '--json', '--quiet'
-                $written = @(Get-ChildItem -LiteralPath $drives['FAT32'].Root -Force -ErrorAction SilentlyContinue | Where-Object Name -notin 'System Volume Information').Count
-                Add-Check 'B: a FAT32 drive is refused (exit 3), nothing written' ($f.Code -eq 3 -and $written -eq 0) "exit $($f.Code): $(@($f.Json.refused) -join '; ')$($f.Json.error)"
+                $written = @(Get-Listing $drives['FAT32'].Root | Where-Object { $_ -notin $before })
+                Add-Check 'B: a FAT32 drive is refused (exit 3), nothing written' ($f.Code -eq 3 -and $written.Count -eq 0) "exit $($f.Code): $(@($f.Json.refused) -join '; ')$($f.Json.error)$(if ($written) { '; written: ' + ($written -join ', ') })"
             }
             if ($drives['Full']) {
                 $root = $drives['Full'].Root
