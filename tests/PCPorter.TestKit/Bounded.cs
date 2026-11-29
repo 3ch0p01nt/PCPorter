@@ -76,7 +76,7 @@ public static class Bounded
                 if (used > maxBytesEach) failures.Add($"{Show(c)}: allocated {used:N0} bytes");
                 if (failures.Count >= 5) return;
             }
-        }, long.MaxValue, seconds: 20);
+        }, long.MaxValue, seconds: HangSeconds);
         Assert.Null(error);
         Assert.True(failures.Count == 0, string.Join("\n", failures));
     }
