@@ -335,7 +335,8 @@ As 2026-11-27 section 5, plus:
   `pending`, and the next start offers Continue or Undo. Run/RunOnce is not used (an admin EXE does not start from it,
   and the path could be a replaceable file on the USB drive). Instead the verified EXE is copied to admin-only
   `%ProgramData%\PCPorter\bin` (hash checked before every start) and a scheduled task "at logon of <SID>, highest
-  privileges" reopens PCPorter on the Results page and applies the sign-out-first settings. Journalled; removed only after the sign-out-first settings are applied (4.6).
+  privileges" reopens PCPorter on the Results page and applies the sign-out-first settings. Journalled; removed only after the sign-out-first settings are applied (4.6): the run stays pending
+  (`waiting=signin`) until a start with `AfterSignIn` applies them.
   The task is made only when the paired user is an administrator (a `requireAdministrator` EXE cannot start from a
   standard user's task: error 740); battery conditions off, no time limit, ignore new instances, 30 s delay.
 - **Explorer refresh:** settings that need it are grouped; one "sign out and back in" prompt at the end.
@@ -434,8 +435,9 @@ no user-writable winget; quarantine; no AV/DPAPI copies; secrets only in `secret
 8. Every save-side file system call works on exFAT (smoke VHD test per call path).
 9. Nothing is written to the new PC before the review click; `--plan-only` writes nothing (fake target asserts zero writes).
 10. Registry writes only under `HKEY_USERS\<signed-in SID>`, `HKEY_USERS\<SID>_Classes` and allowlisted machine keys
-    (SystemRestore frequency, the sign-in task, machine-wide Wi-Fi via netsh, taskbar layout policy, fonts,
-    environment, the active power plan through `IPowerPlans`); a test asserts the set. No item calls an ActsAsCaller API outside `ITargetSystem` (test).
+    (SystemRestore frequency, the sign-in task, machine-wide Wi-Fi via netsh, fonts,
+    environment, the active power plan through `IPowerPlans`); the Start/taskbar pin policies are written at user scope
+    (`HKEY_USERS\<SID>\Software\Policies\Microsoft\Windows\Explorer`); a test asserts the set. No item calls an ActsAsCaller API outside `ITargetSystem` (test).
 11. No secret outside `secrets\` and the marked undo copies (canary test over files, logs, reports, case.db).
 12. Undo returns a fake target byte-for-byte to its pre-restore state.
 13. Nothing elevated starts from a user-writable location (the sign-in task runs only the admin-only, hash-checked copy).
