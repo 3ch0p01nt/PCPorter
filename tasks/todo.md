@@ -204,7 +204,7 @@ published EXE. Possible later tweak: drop ReadyToRun to shrink the EXE.
 - [ ] A1 Unplug in the finishing step pauses instead of crashing
 - [ ] A2 Third elevated smoke run green; release level; package
 - [ ] A3 Real move on a VM or the new PC (move-checklist, spike 0.7)
-- [ ] A4 Signing decision (owner)
+- [x] A4 Signing: not pursued (owner, 2026-11-29); unsigned EXE, manual path if Smart App Control blocks it
 - [ ] A5 Restore assistant window (optional)
 - [ ] B1 Timeline event model and Timeline.html with coverage panel
 - [ ] B2 Event logs, offline registry, Recycle Bin, LNK and Jump Lists, PSReadLine
@@ -221,4 +221,4 @@ published EXE. Possible later tweak: drop ReadyToRun to shrink the EXE.
 - [ ] D3 First-run notice and toast
 - [ ] D4 Report accessibility
 - [ ] D5 Compatibility items
-- [ ] D6 Distribution (after A4)
+- [ ] D6 Distribution

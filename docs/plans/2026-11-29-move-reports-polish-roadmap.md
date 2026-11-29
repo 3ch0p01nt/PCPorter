@@ -8,9 +8,9 @@ Sizes: S = under a day of work, M = a few days, L = a week or more.
 ## Where things stand
 | Area | Built | Missing |
 |---|---|---|
-| 1. Move | Backup engine (VSS, resume, unplug and full-drive pause, verify, top-up), all backup and restore items, apps through winget, undo, reports and checklists, GUI wizards, CLI, test mode. Fast tests green; 2 of 3 elevated smoke runs done, their findings fixed. | Unplug during the finishing step; a green elevated smoke run; the release run and package; a real move on a VM or the new PC; Smart App Control check; signing decision. |
+| 1. Move | Backup engine (VSS, resume, unplug and full-drive pause, verify, top-up), all backup and restore items, apps through winget, undo, reports and checklists, GUI wizards, CLI, test mode. Fast tests green; 2 of 3 elevated smoke runs done, their findings fixed. | Unplug during the finishing step; a green elevated smoke run; the release run and package; a real move on a VM or the new PC; Smart App Control check. |
 | 5. Reports | History.html (all browsers, deleted rows), Thumbnails.html (thumbcache, search index, restore points, date windows), the health and security scan (readiness, persistence, posture, antivirus). | Timeline.html and its sources, compromise verdict, USB / network / screen time / download origin reports, thumbnail extras (EXIF, map, near-duplicates, carving), old vs new comparison, the report clarity list (improvement plan P1). |
-| 6. Polish | Fluent app, logging, crash window, CLI, About, single instance, taskbar progress, Narrator milestones. | App clarity list (P1), help file / copy diagnostics, update check, first-run notice, toast, report accessibility, compatibility items, signing and distribution. |
+| 6. Polish | Fluent app, logging, crash window, CLI, About, single instance, taskbar progress, Narrator milestones. | App clarity list (P1), help file / copy diagnostics, update check, first-run notice, toast, report accessibility, compatibility items, distribution. |
 
 ## Milestone A - finish the move (release 0.2)  [section 1]
 A1 (S) **Unplug in the finishing step pauses instead of crashing.** BackupRun's finishing (opted-in copies, folder
@@ -25,10 +25,8 @@ accepts the zip).
 A3 (M, owner + me) **Real move on a VM or the new PC** with `docs/testing/move-checklist.md`, including spike 0.7
 (Smart App Control). Every finding becomes a test first, then a fix.
 
-A4 (decision) **Signing.** Smart App Control on a new Windows 11 PC blocks unsigned apps with no override, so the
-restore may not run there without it. Options: Azure Artifact Signing (about $120 a year, repo can stay private) or
-SignPath Foundation (free, needs a public open-source repo). Until then the manual path (section 9 of the move plan)
-covers it.
+A4 **Signing: not pursued** (owner, 2026-11-29). The EXE stays unsigned. If Smart App Control blocks it on the new PC,
+the manual path (section 9 of the move plan) covers the restore; A3 confirms that path works.
 
 A5 (M, optional) **Restore assistant**: a small always-on-top checklist window for the manual steps (sign-ins,
 default apps, Start pins) that ticks items off as the "Did we miss anything?" check sees them done.
@@ -102,7 +100,7 @@ D5 (M) **Compatibility:** user folders from the registry (OneDrive folder backup
 search index location from Windows instead of `C:`, Defender status through Security Center when another antivirus is
 in charge, an ARM64 build, a test run on a real Windows 10 PC.
 
-D6 (S, after A4) **Distribution:** version in the zip name, plain release notes, a one-page START-HERE guide with
+D6 (S) **Distribution:** version in the zip name, plain release notes, a one-page START-HERE guide with
 screenshots, and "Check for updates" on About (GitHub Releases; only once releases are public).
 
 Left out on purpose: command palette, in-app report viewer (the reports open in the browser, which already works),
@@ -110,13 +108,12 @@ localization.
 
 ## Order
 1. A1, A2 (this week): the move is ready for the real test.
-2. A3 with the owner; A4 decided in parallel.
+2. A3 with the owner.
 3. B1, B2 then C1: the timeline and the compromise verdict are the biggest missing value.
 4. D1, D2, D3 alongside B (small, visible).
 5. B3, C2, C3, then B4, C4, C5, C6, D4, D5, D6.
 
 ## Decisions for the owner
-1. Signing route (A4): Azure Artifact Signing (paid, private) or SignPath (free, public repo), or not yet.
-2. Order: finish the move first (recommended), or start the timeline now in parallel.
-3. Timeline sources: built-in Windows APIs only (recommended: no new packages to vet), or Eric Zimmerman's MIT
+1. Order: finish the move first (recommended), or start the timeline now in parallel.
+2. Timeline sources: built-in Windows APIs only (recommended: no new packages to vet), or Eric Zimmerman's MIT
    parsers (more formats sooner, more dependencies).
