@@ -108,6 +108,7 @@ public sealed class RestoreRun(RestoreRunOptions options)
         if (journal.State == RunState.Undone) throw new InvalidOperationException("This run was undone; start a new one.");
         journal.SetMeta("backup", backupId);
         if (journal.Meta("started_utc") is null) journal.SetMeta("started_utc", options.Time.GetUtcNow().UtcDateTime.ToString("O"));
+        if (journal.Meta(FinishMyMove.PairsMeta) is null) journal.SetMeta(FinishMyMove.PairsMeta, FinishMyMove.Record(context.Pairs));    // who waits for Finish my move
         journal.State = RunState.Pending;
         if (options.Selected is { } selected) journal.Plan(selected);
 

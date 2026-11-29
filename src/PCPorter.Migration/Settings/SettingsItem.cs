@@ -110,17 +110,27 @@ public sealed class SettingsItem(IReadOnlyList<ISettingsGroup>? groups = null, S
                 }
             if (root.TryGetProperty("machine", out var machine) && machine.ValueKind == System.Text.Json.JsonValueKind.Array && machine.GetArrayLength() > 0)
             {
-                list.Add(new RestoreAction(Id, $"{group.Id}:machine", $"{group.Label} (this PC)", ItemJson.Write(new { group = group.Id, machine = true }), true)
+                list.Add(new RestoreAction(Id, $"{group.Id}:machine", $"{group.Label} (this PC)", ItemJson.Write(new { group = group.Id, machine = true }), !context.Finishing)
                 {
-                    Group = group.Id, GroupLabel = group.Label,
+                    Group = group.Id, GroupLabel = group.Label, Locked = context.Finishing, Reason = context.Finishing ? ForThePc : null,
                 });
                 any = true;
             }
-            if (!any)
-                list.Add(new RestoreAction(Id, group.Id, group.Label, ItemJson.Write(new { group = group.Id }), true) { Group = group.Id, GroupLabel = group.Label });
+            if (any) continue;
+            // A group of the PC with per-user parts (mapped drives, printers, startup apps): Finish my move does the signed-in user's part.
+            if (context.Finishing && context.Pairs.FirstOrDefault(p => p.Mode == Migration.Restore.PairMode.Pair)?.Old.Name is { } me)
+                list.Add(new RestoreAction(Id, $"{group.Id}:{me}", $"{group.Label} ({me})", ItemJson.Write(new { group = group.Id, user = me }), true) { Group = group.Id, GroupLabel = group.Label });
+            else
+                list.Add(new RestoreAction(Id, group.Id, group.Label, ItemJson.Write(new { group = group.Id }), !context.Finishing)
+                {
+                    Group = group.Id, GroupLabel = group.Label, Locked = context.Finishing, Reason = context.Finishing ? ForThePc : null,
+                });
         }
         return list;
     }
+
+    /// <summary>Why a PC-wide step is locked in Finish my move.</summary>
+    public const string ForThePc = "For the whole PC: the main restore does this, not Finish my move.";
 
     // ---- restore (tasks 4.4a-h, 4.5) ----
 

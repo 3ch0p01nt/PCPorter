@@ -76,6 +76,8 @@ public static class RestorePreviews
         };
         if (context.Blocked.Contains((e.ItemId, e.RelPath)))
             return a with { Selected = false, Locked = true, Reason = "Microsoft Defender found a threat in it; it is not restored." };
+        if (context.Finishing && !context.Pairs.Any(p => p.Mode == PairMode.Pair && e.RelPath.StartsWith(p.Prefix + "\\", StringComparison.OrdinalIgnoreCase)))
+            return a with { Selected = false, Locked = true, Reason = Settings.SettingsItem.ForThePc };      // Public, other drives, other users
         var (to, why) = TargetOf(context, e.RelPath);
         if (to is null) return a with { Selected = false, Locked = true, Reason = why };
         a = a with { Label = to, Json = ItemJson.Write(new FileStepJson(e.ItemId, e.RelPath, to)) };

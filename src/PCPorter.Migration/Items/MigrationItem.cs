@@ -70,6 +70,13 @@ public sealed record RestoreContext(Restore.IBackupReader Backup, ITargetSystem 
     /// revoked online, clean in Defender's scan). Only an allowed one is restored; none given: none is.
     /// </summary>
     public IReadOnlyList<Restore.OptInVerdict> OptIns { get; init; } = [];
+    /// <summary>
+    /// A Finish my move run (task 4.8, <see cref="Restore.FinishMyMove"/>): only the signed-in user's own part. What the
+    /// main restore does once for the whole PC (machine settings, the Public folder and other drives, apps for all users,
+    /// Wi-Fi, the hosts file, scheduled tasks) is locked in the previews; per-user parts of PC-wide groups (mapped
+    /// drives, printers, startup apps) become steps of their own.
+    /// </summary>
+    public bool Finishing { get; init; }
 }
 
 /// <summary>A file the restore would write, against what is there: nothing, the same file, or a different one (both are kept).</summary>

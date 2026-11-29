@@ -320,7 +320,8 @@ public sealed class StartupRestore : ISettingsRestore
     public UndoRecord? Restore(SettingsRestoreContext context, CancellationToken ct)
     {
         var payload = ItemJson.Read<StartupPayload>(context.Json);
-        var paired = context.Restore.Pairs.FirstOrDefault(p => p.Mode == PairMode.Pair)?.Old.Name;
+        // context.User: Finish my move adds that user's startup apps (and everyone's) to their Run key; tasks are the main restore's.
+        var paired = context.User ?? context.Restore.Pairs.FirstOrDefault(p => p.Mode == PairMode.Pair)?.Old.Name;
         int apps = 0;
         foreach (var a in payload.Apps)
         {
@@ -340,7 +341,7 @@ public sealed class StartupRestore : ISettingsRestore
         }
 
         var made = new List<string>();
-        foreach (var t in payload.Tasks)
+        foreach (var t in context.User is null ? payload.Tasks : [])
         {
             ct.ThrowIfCancellationRequested();
             if (Why(context, t.Flagged, t.Disabled, t.Command, t.Program) is { } why) { context.Notes.Add($"Task {t.Path}: {why}"); continue; }
@@ -429,7 +430,8 @@ public sealed partial class NetworkRestore : ISettingsRestore
     public UndoRecord? Restore(SettingsRestoreContext context, CancellationToken ct)
     {
         var payload = ItemJson.Read<NetworkPayload>(context.Json);
-        var paired = context.Restore.Pairs.FirstOrDefault(p => p.Mode == PairMode.Pair)?.Old.Name;
+        // context.User: Finish my move does that user's drives and printers only; the hosts file is the main restore's.
+        var paired = context.User ?? context.Restore.Pairs.FirstOrDefault(p => p.Mode == PairMode.Pair)?.Old.Name;
         bool Mine(string? user) => user is null || string.Equals(user, paired, StringComparison.OrdinalIgnoreCase);
 
         foreach (var d in payload.Drives)
@@ -452,6 +454,7 @@ public sealed partial class NetworkRestore : ISettingsRestore
             context.Target.ActAsCaller(op);
             added.Add(p.Name);
         }
+        if (context.User is not null) return added.Count == 0 ? null : new UndoRecord("", "printers", ItemJson.Write(added));
         if (payload.Vpn.Count > 0) context.Notes.Add($"{payload.Vpn.Count} VPN connection(s) come back with the secrets (their passwords are entered again).");
 
         Hosts(context, payload.Hosts, ct);

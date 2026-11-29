@@ -176,10 +176,11 @@ public sealed class SecretsItem(IProcessRunner? processes = null, ICertificateEx
                 ? new RestoreAction(Id, e.RelPath, e.RelPath, "{}", false) { Group = "files", GroupLabel = "Keys, vaults and password files", Locked = true, Reason = PasswordExportNote }
                 : Migration.Restore.RestorePreviews.FileStep(context, Id, e, "files", "Keys, vaults and password files"));
         foreach (var w in p.Wifi)
-            list.Add(new RestoreAction(Id, "wifi:" + w.Name, $"Wi-Fi \"{w.Name}\"", ItemJson.Write(w), w.StoredAt is not null)
+            list.Add(new RestoreAction(Id, "wifi:" + w.Name, $"Wi-Fi \"{w.Name}\"", ItemJson.Write(w), w.StoredAt is not null && !context.Finishing)
             {
-                Group = WifiFolder, GroupLabel = "Wi-Fi networks", Locked = w.StoredAt is null,
-                Reason = w.HasKey ? null : w.Authentication is "open" ? "An open network." : "Its password was not kept: enter it again when you connect.",
+                Group = WifiFolder, GroupLabel = "Wi-Fi networks", Locked = w.StoredAt is null || context.Finishing,
+                Reason = context.Finishing ? Settings.SettingsItem.ForThePc
+                    : w.HasKey ? null : w.Authentication is "open" ? "An open network." : "Its password was not kept: enter it again when you connect.",
             });
         foreach (var c in p.Certificates)
             list.Add(new RestoreAction(Id, "certificate:" + c.Thumbprint, $"Certificate \"{c.Subject}\"", ItemJson.Write(c), c.StoredAt is not null)
@@ -187,9 +188,10 @@ public sealed class SecretsItem(IProcessRunner? processes = null, ICertificateEx
                 Group = CertificatesFolder, GroupLabel = "Certificates with private keys", Locked = c.StoredAt is null, Reason = c.NotExportable,
             });
         foreach (var v in p.Vpn)
-            list.Add(new RestoreAction(Id, "vpn:" + v.Scope, $"VPN connections ({v.Scope})", ItemJson.Write(v), true)
+            list.Add(new RestoreAction(Id, "vpn:" + v.Scope, $"VPN connections ({v.Scope})", ItemJson.Write(v), !(context.Finishing && v.Scope == "all users"))
             {
-                Group = VpnFolder, GroupLabel = "VPN connections", Reason = "Their passwords are entered again on the new PC.",
+                Group = VpnFolder, GroupLabel = "VPN connections", Locked = context.Finishing && v.Scope == "all users",
+                Reason = context.Finishing && v.Scope == "all users" ? Settings.SettingsItem.ForThePc : "Their passwords are entered again on the new PC.",
             });
         return list;
     }

@@ -129,6 +129,7 @@ public sealed partial class AppsItem(Func<BackupContext, IReadOnlyList<Installed
             var step = new RestoreAction(Id, Key(a), a.Name, ItemJson.Write(a), a.Selected) { Group = a.Plan.ToString().ToLowerInvariant(), GroupLabel = PlanLabel(a.Plan), Reason = a.Reason };
             list.Add(a.Plan switch
             {
+                AppPlan.Winget when !a.UserOnly && context.Finishing => step with { Selected = false, Locked = true, Reason = Settings.SettingsItem.ForThePc },
                 AppPlan.Winget or AppPlan.Store when (a.UserOnly || a.Plan == AppPlan.Store) && !context.Target.CallerIsUser =>
                     step with { Selected = false, Locked = true, Reason = "Installs for one user only: install it after signing in with your own account (Finish my move)." },
                 AppPlan.Winget or AppPlan.Store when a.NotUsedInAYear == true => step with { Selected = false, Reason = a.Reason ?? "Not used on the old PC for over a year." },
