@@ -172,7 +172,9 @@ public sealed class SecretsItem(IProcessRunner? processes = null, ICertificateEx
             return [new RestoreAction(Id, "off", "Secrets were not backed up", "{}", false) { Group = "off", GroupLabel = "Secrets", Locked = true, Reason = "\"Back up secrets\" was off." }];
         var list = new List<RestoreAction>();
         foreach (var e in context.Backup.Entries(Id, EntryStatus.Copied).Where(e => e.Kind == EntryKind.File))
-            list.Add(Migration.Restore.RestorePreviews.FileStep(context, Id, e, "files", "Keys, vaults and password files"));
+            list.Add(IsPasswordExport(e.RelPath)
+                ? new RestoreAction(Id, e.RelPath, e.RelPath, "{}", false) { Group = "files", GroupLabel = "Keys, vaults and password files", Locked = true, Reason = PasswordExportNote }
+                : Migration.Restore.RestorePreviews.FileStep(context, Id, e, "files", "Keys, vaults and password files"));
         foreach (var w in p.Wifi)
             list.Add(new RestoreAction(Id, "wifi:" + w.Name, $"Wi-Fi \"{w.Name}\"", ItemJson.Write(w), w.StoredAt is not null)
             {
@@ -191,6 +193,11 @@ public sealed class SecretsItem(IProcessRunner? processes = null, ICertificateEx
             });
         return list;
     }
+
+    /// <summary>A browser or password-manager export (plan 7.6): imported on the browser's page by the browsers item, never written as a file.</summary>
+    public static bool IsPasswordExport(string relPath) => SecretPaths.Classify(Path.GetFileName(relPath)) is { Kind: SecretKind.PasswordExport };
+
+    public const string PasswordExportNote = "A password export: imported on the browser's page (Browsers), then deleted; it is never copied as a file.";
 
     // ---- restore (task 4.5) ----
 
@@ -213,7 +220,7 @@ public sealed class SecretsItem(IProcessRunner? processes = null, ICertificateEx
         if (action.Key.StartsWith("certificate:", StringComparison.Ordinal))
             return ActionResult.Failed("Import it by hand: double-click its PFX in the backup's secrets\\certificates folder; the password is in the text file beside it.");
         if (!action.Key.StartsWith(WifiFolder + ":", StringComparison.Ordinal) && !action.Key.StartsWith(VpnFolder + ":", StringComparison.Ordinal))
-            return RestoreFileWriter.Write(context, action, ct);
+            return IsPasswordExport(action.Key) ? ActionResult.Failed(PasswordExportNote) : RestoreFileWriter.Write(context, action, ct);
         if (context.Backup.Payload(Id, PayloadKey) is not { } json) return ActionResult.Failed("The backup does not hold its secrets any more.");
         var p = ItemJson.Read<SecretsPayload>(json);
         var name = action.Key[(action.Key.IndexOf(':') + 1)..];

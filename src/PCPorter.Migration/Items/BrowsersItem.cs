@@ -53,16 +53,15 @@ public sealed partial class BrowsersItem : IBackupItem, IRestorePreview
     /// </summary>
     public IReadOnlyList<RestoreAction> Preview(RestoreContext context, CancellationToken ct)
     {
-        if (context.Backup.Payload(Id, PayloadKey) is not { } json) return [];
-        var p = ItemJson.Read<BrowsersPayload>(json);
+        var p = context.Backup.Payload(Id, PayloadKey) is { } json ? ItemJson.Read<BrowsersPayload>(json) : new BrowsersPayload([], [], []);
         var list = new List<RestoreAction>();
         foreach (var b in p.Profiles)
         {
             if (b.BookmarksFile is not null)
-                list.Add(new RestoreAction(Id, $"bookmarks:{b.User}:{b.Browser}:{b.Profile}", $"{b.Bookmarks} bookmark(s) into {b.Browser} ({b.User}, {b.Profile})", ItemJson.Write(b), true)
+                list.Add(Guided(context, b.User, new RestoreAction(Id, $"bookmarks:{b.User}:{b.Browser}:{b.Profile}", $"{b.Bookmarks} bookmark(s) into {b.Browser} ({b.User}, {b.Profile})", ItemJson.Write(b), true)
                 {
                     Group = "bookmarks", GroupLabel = "Bookmarks (PCPorter opens the import page)", Reason = $"Import page: {b.ImportPage}",
-                });
+                }));
             if (b.Extensions.Count > 0)
                 list.Add(new RestoreAction(Id, $"extensions:{b.User}:{b.Browser}:{b.Profile}", $"{b.Extensions.Count} extension(s) of {b.Browser} ({b.User})", ItemJson.Write(b.Extensions), false)
                 {
@@ -71,12 +70,30 @@ public sealed partial class BrowsersItem : IBackupItem, IRestorePreview
                 });
         }
         foreach (var x in p.PasswordExports)
-            list.Add(new RestoreAction(Id, "passwords:" + x.StoredAt, $"Passwords exported from {x.Source} ({x.User})", ItemJson.Write(x), true)
+            list.Add(Guided(context, x.User, new RestoreAction(Id, "passwords:" + x.StoredAt, $"Passwords exported from {x.Source} ({x.User})",
+                ItemJson.Write(new PasswordStep(x.User, x.Source, x.StoredAt)), true)
             {
                 Group = "passwords", GroupLabel = "Passwords (imported on the browser's page, then the file is deleted)",
-            });
+            }));
+        // A password export the file copy found (an old drive's Downloads): imported the same way, never copied as a file.
+        foreach (var (e, user) in PasswordEntries(context))
+        {
+            string? source = null;
+            try { using var s = context.Backup.OpenEntry(e); using var reader = new StreamReader(s, Encoding.UTF8, true); source = SourceOf(reader.ReadLine()); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            if (source is null) continue;
+            list.Add(Guided(context, user, new RestoreAction(Id, "passwords:" + e.RelPath, $"Passwords exported from {source} ({user}, {Path.GetFileName(e.RelPath)})",
+                ItemJson.Write(new PasswordStep(user, source, null, Entry: e.RelPath)), true)
+            {
+                Group = "passwords", GroupLabel = "Passwords (imported on the browser's page, then the file is deleted)",
+            }));
+        }
         return list;
     }
+
+    /// <summary>A guided step runs for the signed-in user only, as them; else it waits for Finish my move.</summary>
+    static RestoreAction Guided(RestoreContext context, string user, RestoreAction step) =>
+        Mine(context, user) is { } why ? step with { Selected = false, Locked = true, Reason = why } : step;
 
     public ItemResult Backup(BackupContext context, BackupStore store, IReadOnlyList<PlanEntry> selected, CancellationToken ct)
     {
