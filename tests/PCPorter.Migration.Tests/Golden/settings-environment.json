@@ -1,0 +1,89 @@
+{
+  "users": [
+    {
+      "user": "bob",
+      "sid": "S-1-5-21-1111-2222-3333-1001",
+      "variables": [
+        {
+          "name": "COR_PROFILER",
+          "type": "string",
+          "value": "{11111111-2222-3333-4444-555555555555}",
+          "restore": false,
+          "reason": "It makes programs load other code: never carried over."
+        },
+        {
+          "name": "EDITOR",
+          "type": "string",
+          "value": "code",
+          "restore": true
+        },
+        {
+          "name": "GITHUB_TOKEN",
+          "type": "string",
+          "restore": false,
+          "reason": "It looks like a password or key, so its value was not kept: set it again by hand."
+        },
+        {
+          "name": "Path",
+          "type": "expand-string",
+          "value": "%USERPROFILE%\\AppData\\Local\\Programs\\Python\\Python312\\;%USERPROFILE%\\bin;;",
+          "pathEntries": [
+            "%USERPROFILE%\\AppData\\Local\\Programs\\Python\\Python312\\",
+            "%USERPROFILE%\\bin"
+          ],
+          "restore": true
+        },
+        {
+          "name": "TEMP",
+          "type": "expand-string",
+          "value": "%USERPROFILE%\\AppData\\Local\\Temp",
+          "restore": false,
+          "reason": "Windows sets this itself."
+        },
+        {
+          "name": "UserInitMprLogonScript",
+          "type": "string",
+          "value": "C:\\Users\\bob\\AppData\\Roaming\\logon.vbs",
+          "restore": false,
+          "reason": "A logon script: never carried over (programs that start at sign-in are reviewed separately)."
+        }
+      ]
+    }
+  ],
+  "machine": [
+    {
+      "name": "ComSpec",
+      "type": "expand-string",
+      "value": "%SystemRoot%\\system32\\cmd.exe",
+      "restore": false,
+      "reason": "Windows sets this itself."
+    },
+    {
+      "name": "JAVA_HOME",
+      "type": "string",
+      "value": "C:\\Program Files\\Java\\jdk-21",
+      "restore": true
+    },
+    {
+      "name": "NUMBER_OF_PROCESSORS",
+      "type": "string",
+      "value": "8",
+      "restore": false,
+      "reason": "Windows sets this itself."
+    },
+    {
+      "name": "Path",
+      "type": "expand-string",
+      "value": "%SystemRoot%\\system32;%SystemRoot%;C:\\Tools\\bin",
+      "pathEntries": [
+        "%SystemRoot%\\system32",
+        "%SystemRoot%",
+        "C:\\Tools\\bin"
+      ],
+      "restore": true
+    }
+  ],
+  "notes": [
+    "1 environment variable(s) looked like a password or key; they were not kept: set them again by hand."
+  ]
+}

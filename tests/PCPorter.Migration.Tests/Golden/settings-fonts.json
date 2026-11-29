@@ -1,0 +1,61 @@
+{
+  "users": [
+    {
+      "user": "bob",
+      "sid": "S-1-5-21-1111-2222-3333-1001",
+      "fonts": [
+        {
+          "name": "Bad (TrueType)",
+          "file": "C:\\Users\\bob\\AppData\\Local\\Microsoft\\Windows\\Fonts\\bad.ttf",
+          "skipped": "Not a valid font file, or it could not be read."
+        },
+        {
+          "name": "Fira Code (OpenType)",
+          "file": "C:\\Users\\bob\\AppData\\Local\\Microsoft\\Windows\\Fonts\\FiraCode.otf",
+          "kept": {
+            "role": "font",
+            "originalPath": "C:\\Users\\bob\\AppData\\Local\\Microsoft\\Windows\\Fonts\\FiraCode.otf",
+            "storedAt": "settings\\fonts\\bob\\FiraCode.otf",
+            "size": 12,
+            "sha256": "331d0eb9dc95c22e2435841aec42c7a819c38eedb84e1cff97fd5ccc1fde42bf"
+          }
+        },
+        {
+          "name": "Gone (TrueType)",
+          "file": "C:\\Users\\bob\\AppData\\Local\\Microsoft\\Windows\\Fonts\\gone.ttf",
+          "skipped": "The file is missing."
+        },
+        {
+          "name": "Lato Regular (TrueType)",
+          "file": "C:\\Users\\bob\\AppData\\Local\\Microsoft\\Windows\\Fonts\\Lato-Regular.ttf",
+          "kept": {
+            "role": "font",
+            "originalPath": "C:\\Users\\bob\\AppData\\Local\\Microsoft\\Windows\\Fonts\\Lato-Regular.ttf",
+            "storedAt": "settings\\fonts\\bob\\Lato-Regular.ttf",
+            "size": 13,
+            "sha256": "54c0125a38d554d8cd22e56dcf80bb72d5d0f23f6c4405bf0d36f6ebf8d455ae"
+          }
+        },
+        {
+          "name": "Extra.ttc",
+          "file": "C:\\Users\\bob\\AppData\\Local\\Microsoft\\Windows\\Fonts\\Extra.ttc",
+          "kept": {
+            "role": "font",
+            "originalPath": "C:\\Users\\bob\\AppData\\Local\\Microsoft\\Windows\\Fonts\\Extra.ttc",
+            "storedAt": "settings\\fonts\\bob\\Extra.ttc",
+            "size": 12,
+            "sha256": "4c6f5fa5bb0d1eb91588204d8fb65e78f35c16eea34e075ad5ac2ece52091008"
+          }
+        },
+        {
+          "name": "readme.txt",
+          "file": "C:\\Users\\bob\\AppData\\Local\\Microsoft\\Windows\\Fonts\\readme.txt",
+          "skipped": "Only TrueType and OpenType fonts (.ttf, .otf, .ttc) are carried over."
+        }
+      ]
+    }
+  ],
+  "notes": [
+    "The font of bob (C:\\Users\\bob\\AppData\\Local\\Microsoft\\Windows\\Fonts\\bad.ttf) is not the kind of file it should be; it was not kept."
+  ]
+}

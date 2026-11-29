@@ -9,6 +9,7 @@ public sealed partial class OldPcDrive
 {
     public const string Wallpaper = @"C:\Users\bob\Pictures\Wallpapers\lake.jpg";
     public const string ThemeFile = @"C:\Users\bob\AppData\Local\Microsoft\Windows\Themes\Lake.theme";
+    public const string UserFonts = @"C:\Users\bob\AppData\Local\Microsoft\Windows\Fonts";
     public const string QuickAccessFile = @"C:\Users\bob\AppData\Roaming\Microsoft\Windows\Recent\AutomaticDestinations\f01b4d95cf55d32a.automaticDestinations-ms";
     public static readonly byte[] JpegBytes = [0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, (byte)'J', (byte)'F', (byte)'I', (byte)'F', 0x00, 0x01];
 
@@ -49,10 +50,18 @@ public sealed partial class OldPcDrive
         .Key(@"Software\Microsoft\Accessibility", k => k.Num("TextScaleFactor", 125))
         .Key(@"Software\Microsoft\ScreenMagnifier", k => k.Num("Magnification", 200).Num("FollowCaret", 1))
         .Key(@"Software\Microsoft\Narrator\NoRoam", k => k.Num("SpeechSpeed", 12))
-        .Key(@"Software\Microsoft\Windows NT\CurrentVersion\Accessibility", k => k.Str("Configuration", "magnifierpane"));
+        .Key(@"Software\Microsoft\Windows NT\CurrentVersion\Accessibility", k => k.Str("Configuration", "magnifierpane"))
+        // 2.6f environment (next to the logon script the persistence tests plant) and fonts
+        .Key("Environment", k => k.Exp("Path", @"%USERPROFILE%\AppData\Local\Programs\Python\Python312\;%USERPROFILE%\bin;;")
+            .Exp("TEMP", @"%USERPROFILE%\AppData\Local\Temp").Str("EDITOR", "code").Str("GITHUB_TOKEN", "ghp_" + Canary + "AAAAAAAAAAAAAAAAAAAA")
+            .Str("COR_PROFILER", "{11111111-2222-3333-4444-555555555555}"))
+        .Key(@"Software\Microsoft\Windows NT\CurrentVersion\Fonts", k => k.Str("Lato Regular (TrueType)", UserFonts + @"\Lato-Regular.ttf")
+            .Str("Fira Code (OpenType)", "FiraCode.otf").Str("Bad (TrueType)", UserFonts + @"\bad.ttf").Str("Gone (TrueType)", UserFonts + @"\gone.ttf"));
 
     /// <summary>The old PC's SYSTEM hive settings: two display configurations, the newer at 2560x1440.</summary>
     static RegSpec SystemSettings(RegSpec hive) => hive
+        .Key(@"ControlSet001\Control\Session Manager\Environment", k => k.Exp("Path", @"%SystemRoot%\system32;%SystemRoot%;C:\Tools\bin")
+            .Exp("ComSpec", @"%SystemRoot%\system32\cmd.exe").Str("JAVA_HOME", @"C:\Program Files\Java\jdk-21").Str("NUMBER_OF_PROCESSORS", "8"))
         .Key(@"ControlSet001\Control\GraphicsDrivers\Configuration\SIMULATED_8086_0000_00000000_00020000_0^AAAA", k => k.QNum("Timestamp", 133000000000000000))
         .Key(@"ControlSet001\Control\GraphicsDrivers\Configuration\SIMULATED_8086_0000_00000000_00020000_0^AAAA\00\00", k => k.Num("PrimSurfSize.cx", 1920).Num("PrimSurfSize.cy", 1080))
         .Key(@"ControlSet001\Control\GraphicsDrivers\Configuration\DELA1B2_00_07E8_3C^BBBB", k => k.QNum("Timestamp", 134000000000000000))
@@ -65,5 +74,10 @@ public sealed partial class OldPcDrive
         Raw(ThemeFile, "[Theme]\r\nDisplayName=Lake\r\n[Control Panel\\Desktop]\r\nWallpaper=" + Wallpaper + "\r\n");
         File.WriteAllBytes(Long($@"C:\ProgramData\Microsoft\Windows\SystemData\{BobSid}\ReadOnly\LockScreen_Z\LockScreen___1920_1080_notdimmed.jpg"), JpegBytes);
         File.WriteAllBytes(Long(QuickAccessFile), [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1, 0x00, 0x00, 0x3E, 0x00]);      // an OLE compound file
+        File.WriteAllBytes(Long(UserFonts + @"\Lato-Regular.ttf"), [0x00, 0x01, 0x00, 0x00, 0x00, 0x10, 0x01, 0x00, 0x00, 0x04, 0x00, 0x00, 0x4C]);
+        File.WriteAllBytes(Long(UserFonts + @"\FiraCode.otf"), [.. "OTTO"u8, 0x00, 0x0C, 0x00, 0x80, 0x00, 0x03, 0x00, 0x40]);
+        File.WriteAllBytes(Long(UserFonts + @"\Extra.ttc"), [.. "ttcf"u8, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02]);
+        File.WriteAllBytes(Long(UserFonts + @"\bad.ttf"), [0x4D, 0x5A, 0x90, 0x00, 0x03, 0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0x00]);
+        Raw(UserFonts + @"\readme.txt", "licence");
     }
 }
