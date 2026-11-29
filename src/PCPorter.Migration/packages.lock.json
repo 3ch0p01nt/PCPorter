@@ -21,6 +21,17 @@
         "resolved": "2026.10.2",
         "contentHash": "t+ufBZfp/L/el9QNxXJ9PfvtMNeJQr16LVxQG9eVS5x8l21VZRKzxmq712OYzBu48VO5IwyMgh0SKBHppNow9w=="
       },
+      "JumpList": {
+        "type": "Transitive",
+        "resolved": "2026.10.10",
+        "contentHash": "1++XDdrEq91SfjdbMsGz6NaQry0W46hxfT0q9FUUb0gveYiEiKlKnGOYpXKNwj2/hnu/mHN6cY+qF/AuPIlugA==",
+        "dependencies": {
+          "ExtensionBlocks": "2026.10.9",
+          "GuidMapping": "2026.10.2",
+          "Lnk": "2026.10.11",
+          "OleCf": "2026.10.1"
+        }
+      },
       "Lnk": {
         "type": "Transitive",
         "resolved": "2026.10.11",
@@ -48,6 +59,16 @@
         "dependencies": {
           "SQLitePCLRaw.core": "3.0.5"
         }
+      },
+      "Microsoft.Database.ManagedEsent": {
+        "type": "Transitive",
+        "resolved": "3.2.0",
+        "contentHash": "TFZNlzraUZO79RA7CBdwpDpgatpK20yWOfCgOdS3/MvaFXhQLaoHbUnx6dzRtGIP1ufF9ZsSmaWIcdvCqxuhYQ=="
+      },
+      "OleCf": {
+        "type": "Transitive",
+        "resolved": "2026.10.1",
+        "contentHash": "BswS8RU2WhjXujozTeD4/FENf8E+0XX+s5AVXATjz7dgBmmcQf6wVipD+K9jDMRfe+NMinig3i8uUkF/i2prtA=="
       },
       "Registry": {
         "type": "Transitive",
@@ -130,6 +151,18 @@
           "Microsoft.Data.Sqlite": "[11.0.0, )",
           "System.CommandLine": "[3.0.0, )",
           "System.Management": "[11.0.0, )"
+        }
+      },
+      "pcporter.forensics": {
+        "type": "Project",
+        "dependencies": {
+          "JumpList": "[2026.10.10, )",
+          "Lnk": "[2026.10.11, )",
+          "Microsoft.Data.Sqlite": "[11.0.0, )",
+          "Microsoft.Database.ManagedEsent": "[3.2.0, )",
+          "PCPorter.Collectors": "[0.1.0, )",
+          "PCPorter.Core": "[0.1.0, )",
+          "System.IO.Hashing": "[11.0.0, )"
         }
       }
     }

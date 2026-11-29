@@ -1,0 +1,65 @@
+{
+  "profiles": [
+    {
+      "user": "bob",
+      "browser": "Firefox",
+      "profile": "default-release",
+      "bookmarksFile": "browsers\\bob\\bookmarks-Firefox-default-release.html",
+      "bookmarks": 1,
+      "extensions": [
+        {
+          "id": "uBlock0@raymondhill.net",
+          "name": "uBlock Origin",
+          "version": "1.60.0",
+          "storeLink": "https://addons.mozilla.org/firefox/addon/uBlock0%40raymondhill.net/",
+          "fromStore": true
+        },
+        {
+          "id": "helper@example.com",
+          "name": "Shop Helper",
+          "version": "2.0",
+          "fromStore": false,
+          "flag": "Not from addons.mozilla.org: it was installed from a file or by a program. Check it before adding it again."
+        }
+      ],
+      "importPage": "Firefox: Bookmarks > Manage bookmarks > Import and Backup > Import Bookmarks from HTML"
+    },
+    {
+      "user": "bob",
+      "browser": "Google Chrome",
+      "profile": "Bob",
+      "bookmarksFile": "browsers\\bob\\bookmarks-Google-Chrome-Bob.html",
+      "bookmarks": 2,
+      "extensions": [
+        {
+          "id": "aapocclcgogkmnckokdopfmhonfmgoek",
+          "name": "Slides",
+          "version": "0.10",
+          "storeLink": "https://chromewebstore.google.com/detail/aapocclcgogkmnckokdopfmhonfmgoek",
+          "fromStore": true
+        },
+        {
+          "id": "bbbbccccddddeeeeffffgggghhhhiiii",
+          "name": "Coupon Helper",
+          "version": "1.0",
+          "fromStore": false,
+          "flag": "Not from a store: it was installed by hand or by a program. Check it before adding it again."
+        }
+      ],
+      "importPage": "chrome://settings/importData"
+    },
+    {
+      "user": "bob",
+      "browser": "Microsoft Edge",
+      "profile": "Default",
+      "bookmarksFile": "browsers\\bob\\bookmarks-Microsoft-Edge-Default.html",
+      "bookmarks": 1,
+      "extensions": [],
+      "importPage": "edge://settings/importData"
+    }
+  ],
+  "passwordExports": [],
+  "notes": [
+    "1 bookmark(s) of Microsoft Edge (Default) of bob are not web links (scripts, local pages); they were left out."
+  ]
+}

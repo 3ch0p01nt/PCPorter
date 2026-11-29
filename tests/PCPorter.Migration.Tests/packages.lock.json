@@ -48,6 +48,17 @@
         "resolved": "2026.10.2",
         "contentHash": "t+ufBZfp/L/el9QNxXJ9PfvtMNeJQr16LVxQG9eVS5x8l21VZRKzxmq712OYzBu48VO5IwyMgh0SKBHppNow9w=="
       },
+      "JumpList": {
+        "type": "Transitive",
+        "resolved": "2026.10.10",
+        "contentHash": "1++XDdrEq91SfjdbMsGz6NaQry0W46hxfT0q9FUUb0gveYiEiKlKnGOYpXKNwj2/hnu/mHN6cY+qF/AuPIlugA==",
+        "dependencies": {
+          "ExtensionBlocks": "2026.10.9",
+          "GuidMapping": "2026.10.2",
+          "Lnk": "2026.10.11",
+          "OleCf": "2026.10.1"
+        }
+      },
       "Lnk": {
         "type": "Transitive",
         "resolved": "2026.10.11",
@@ -104,6 +115,11 @@
         "type": "Transitive",
         "resolved": "13.0.3",
         "contentHash": "HrC5BXdl00IP9zeV+0Z848QWPAoCr9P3bDEZguI+gkLcBKAOxix/tLEAAHC+UvDNPv4a2d18lOReHMOagPa+zQ=="
+      },
+      "OleCf": {
+        "type": "Transitive",
+        "resolved": "2026.10.1",
+        "contentHash": "BswS8RU2WhjXujozTeD4/FENf8E+0XX+s5AVXATjz7dgBmmcQf6wVipD+K9jDMRfe+NMinig3i8uUkF/i2prtA=="
       },
       "Registry": {
         "type": "Transitive",
@@ -233,11 +249,24 @@
           "System.Management": "[11.0.0, )"
         }
       },
+      "pcporter.forensics": {
+        "type": "Project",
+        "dependencies": {
+          "JumpList": "[2026.10.10, )",
+          "Lnk": "[2026.10.11, )",
+          "Microsoft.Data.Sqlite": "[11.0.0, )",
+          "Microsoft.Database.ManagedEsent": "[3.2.0, )",
+          "PCPorter.Collectors": "[0.1.0, )",
+          "PCPorter.Core": "[0.1.0, )",
+          "System.IO.Hashing": "[11.0.0, )"
+        }
+      },
       "pcporter.migration": {
         "type": "Project",
         "dependencies": {
           "PCPorter.Collectors": "[0.1.0, )",
           "PCPorter.Core": "[0.1.0, )",
+          "PCPorter.Forensics": "[0.1.0, )",
           "System.IO.Hashing": "[11.0.0, )"
         }
       },

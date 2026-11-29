@@ -149,6 +149,19 @@ public static class FirefoxHistoryReader
         };
     }
 
+    /// <summary>
+    /// Only the bookmarks of a Firefox profile (the move's bookmarks export): places.sqlite read from a private copy in
+    /// <paramref name="workFolder"/>, limited to the bookmark tables. History, form data and logins are not touched.
+    /// </summary>
+    public static List<Bookmark> ReadBookmarksOnly(BrowserProfile profile, string workFolder)
+    {
+        using var snap = DbSnapshot.Take(Path.Combine(profile.Folder, "places.sqlite"), workFolder, keepRaw: false);
+        using var conn = snap.Open();
+        if (UntrustedSqlite.NotPlainTable(conn, "moz_bookmarks", "moz_places") is not null) return [];
+        UntrustedSqlite.AllowOnly(conn, "moz_bookmarks", "moz_places");
+        return ReadBookmarks(conn, profile);
+    }
+
     static List<Bookmark> ReadBookmarks(SqliteConnection conn, BrowserProfile profile)
     {
         var rows = new Dictionary<long, (long Type, long Parent, string? Title, long Added, string? Guid, string? Url)>();

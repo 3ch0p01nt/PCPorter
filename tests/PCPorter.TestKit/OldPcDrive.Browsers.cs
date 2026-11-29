@@ -113,5 +113,36 @@ public sealed partial class OldPcDrive
         foreach (var bait in BaitFiles) Text(bait, "bait " + Canary);
     }
 
+    public const string EdgeProfile = @"C:\Users\bob\AppData\Local\Microsoft\Edge\User Data\Default";
+    public const string StoreExtension = "aapocclcgogkmnckokdopfmhonfmgoek", HandInstalledExtension = "bbbbccccddddeeeeffffgggghhhhiiii";
+
+    /// <summary>For the browsers item (task 2.7): Chrome extensions (one from the store, one installed by hand), Firefox add-ons and an Edge profile.</summary>
+    public void AddBrowserExtras()
+    {
+        Raw(ChromeProfile + $@"\Extensions\{StoreExtension}\0.9_0\manifest.json",
+            """{"name":"__MSG_appName__","default_locale":"en","version":"0.9","update_url":"https://clients2.google.com/service/update2/crx"}""");
+        Raw(ChromeProfile + $@"\Extensions\{StoreExtension}\0.10_0\manifest.json",
+            """{"name":"__MSG_appName__","default_locale":"en","version":"0.10","update_url":"https://clients2.google.com/service/update2/crx"}""");
+        Raw(ChromeProfile + $@"\Extensions\{StoreExtension}\0.10_0\_locales\en\messages.json", """{"appName":{"message":"Slides"}}""");
+        Raw(ChromeProfile + $@"\Extensions\{HandInstalledExtension}\1.0_0\manifest.json", """{"name":"Coupon Helper","version":"1.0"}""");
+        Raw(ChromeProfile + @"\Extensions\Temp\scratch.txt", "not an extension");
+        Raw(FirefoxProfile + @"\extensions.json", """
+            {"addons":[
+              {"id":"uBlock0@raymondhill.net","type":"extension","location":"app-profile","version":"1.60.0","defaultLocale":{"name":"uBlock Origin"},
+               "sourceURI":"https://addons.mozilla.org/firefox/downloads/file/1/ublock.xpi"},
+              {"id":"helper@example.com","type":"extension","location":"app-profile","version":"2.0","defaultLocale":{"name":"Shop Helper"},
+               "sourceURI":"file:///C:/Users/bob/Downloads/helper.xpi"},
+              {"id":"formautofill@mozilla.org","type":"extension","location":"app-builtin","version":"1.0","defaultLocale":{"name":"Form Autofill"}},
+              {"id":"default-theme@mozilla.org","type":"theme","location":"app-builtin","version":"1.0"}]}
+            """);
+        Raw(EdgeProfile + @"\History", "not read by the browsers item");
+        Raw(EdgeProfile + @"\Bookmarks", """
+            {"roots":{"bookmark_bar":{"type":"folder","name":"Favorites bar","children":[
+              {"type":"url","name":"Bank & <Co>","url":"https://bank.example/?a=1&b=2","date_added":"13340000000000000"},
+              {"type":"url","name":"Tidy","url":"javascript:alert(1)"}]},
+              "other":{"type":"folder","name":"Other favorites","children":[]}}}
+            """);
+    }
+
     static string Invariant(long n) => n.ToString(CultureInfo.InvariantCulture);
 }

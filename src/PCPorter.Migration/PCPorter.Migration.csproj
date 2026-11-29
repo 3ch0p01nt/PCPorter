@@ -3,6 +3,8 @@
   <ItemGroup>
     <ProjectReference Include="..\PCPorter.Core\PCPorter.Core.csproj" />
     <ProjectReference Include="..\PCPorter.Collectors\PCPorter.Collectors.csproj" />
+    <!-- Browser profiles and bookmark readers (task 2.7). -->
+    <ProjectReference Include="..\PCPorter.Forensics\PCPorter.Forensics.csproj" />
   </ItemGroup>
 
   <ItemGroup>
