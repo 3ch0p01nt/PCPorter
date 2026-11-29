@@ -3,7 +3,7 @@ using PCPorter.Migration.Rules;
 
 namespace PCPorter.Migration.Files;
 
-public enum SecretKind { SshKey, GpgKey, PasswordVault, CryptoWallet, Certificate, PasswordExport }
+public enum SecretKind { SshKey, GpgKey, PasswordVault, CryptoWallet, Certificate, PasswordExport, VpnConnection }
 
 public sealed record SecretMatch(SecretKind Kind, string Reason);
 
@@ -65,6 +65,7 @@ public static class SecretPaths
         if (Extensions.TryGetValue(Path.GetExtension(name), out var byExtension)) return byExtension;
         if (SshKeyNames.Contains(name)) return new(SecretKind.SshKey, "an SSH private key");
         if (name.Equals("wallet.dat", StringComparison.OrdinalIgnoreCase)) return new(SecretKind.CryptoWallet, "a crypto wallet");
+        if (name.Equals("rasphone.pbk", StringComparison.OrdinalIgnoreCase)) return new(SecretKind.VpnConnection, "VPN connections");
         if (IsPasswordExport(name)) return new(SecretKind.PasswordExport, "a password export (plain text passwords)");
         return null;
     }

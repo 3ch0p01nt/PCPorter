@@ -179,6 +179,9 @@ public sealed class ExcludeRules
 
     bool On(string id) => !_unticked.Contains(id);
 
+    /// <summary>Whether a category is kept (not unticked by the owner); "secrets" is the "Back up secrets" option.</summary>
+    public bool Keeps(string categoryId) => On(categoryId);
+
     static FileDecision Skip(string ruleId, string reason) => new(FileRoute.Skip, ruleId, reason);
 
     static PathPattern[] Patterns(params string[] paths) => paths.Select(PathPattern.Parse).ToArray();
