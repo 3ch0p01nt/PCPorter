@@ -156,6 +156,59 @@ public sealed class FinishMyMoveTests : IDisposable
         Assert.Null(FinishMyMove.OldUserFor(_backup, new NewPcAccount(Annie, "anna.k2", @"C:\Users\anna.k2"), Paths));
     }
 
+    /// <summary>
+    /// Scheduled tasks are the main restore's: Finish my move never registers one, even when the task is not on the PC
+    /// (here the owner deleted it after the main run), so the "already on this PC" check cannot hide a missing skip.
+    /// </summary>
+    [Fact]
+    public void Finish_my_move_never_registers_a_scheduled_task_even_when_it_is_not_on_this_PC()
+    {
+        const string TaskPath = @"\Contoso\Notes sync";
+        var xml = "<?xml version=\"1.0\" encoding=\"UTF-16\"?>\n<Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\"><Settings><Enabled>true</Enabled></Settings></Task>";
+        _backup.AddPayload(SettingsItem.ItemId, StartupGroup.GroupId, ItemJson.Write(new StartupPayload(
+            [new StartupEntry("ann", @"HKCU\Software\Microsoft\Windows\CurrentVersion\Run", "Notes", "\"" + Notes + "\"", Notes, "Contoso", SignatureStatus.Valid, false, false, null)],
+            [new ScheduledTaskEntry(TaskPath, "\"" + Notes + "\"", Notes, "Contoso", SignatureStatus.Valid, false, false, false, xml, null)], [])));
+        IReadOnlyList<NewPcAccount> accounts = [DennisAccount, AnnAccount];
+        Assert.Equal(RunState.Done, MainRun(NewPc(Dennis), accounts).State);
+        Assert.True(_tasks.Exists(TaskPath));                                                           // the main restore made it
+        _tasks.Delete(TaskPath);                                                                        // the owner removed it later
+
+        var ann = NewPc(Ann);
+        var context = new RestoreContext(_backup, ann) { Pairs = FinishMyMove.Pairs(_backup, accounts, ann, FinishMyMove.OldUserFor(_backup, AnnAccount, Paths)!), Finishing = true };
+        var plan = FinishMyMove.Plan(context, Items(), Paths);
+        Assert.Contains(plan, a => a.Key == "startup:ann");
+        var finish = Run(context, plan);
+        Assert.Equal(RunState.Done, finish.State);
+        Assert.NotNull(ann.GetValue(RegistryRoot.User, StartupRestore.RunKey, "Notes"));               // her startup app is hers to finish
+        Assert.False(_tasks.Exists(TaskPath));                                                          // the task is not
+        Assert.Contains("0 task(s)", finish.Actions.Single(a => a.Key == "startup:ann").Note, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Apps installed for all users are the main restore's: in Finish my move they are locked for the whole PC, while a
+    /// user-only app stays the signed-in user's to install.
+    /// </summary>
+    [Fact]
+    public void Finish_my_move_locks_apps_for_all_users_and_leaves_user_only_apps_to_the_user()
+    {
+        static AppEntry App(string name, bool userOnly) =>
+            new(name, "1.0", "Maker", userOnly ? "user" : "machine", Collectors.Apps.AppKind.Win32, AppPlan.Winget, true, null,
+                new WingetMatch("Maker." + name, "winget", true, "InstalledByWinget"), null, null, null, userOnly, null, "uninstall:" + name);
+        _backup.AddPayload(AppsItem.Folder, AppsItem.AppsKey, ItemJson.Write(new AppsPayload([App("Editor", false), App("Chat", true)], [])));
+        IReadOnlyList<NewPcAccount> accounts = [DennisAccount, AnnAccount];
+        var ann = NewPc(Ann);
+        var pairs = FinishMyMove.Pairs(_backup, accounts, ann, _backup.Users().Single(u => u.OldSid == OldAnn));
+
+        var main = new AppsItem().Preview(new RestoreContext(_backup, ann) { Pairs = pairs }, default);
+        Assert.All(main, a => Assert.True(a is { Selected: true, Locked: false }, a.Label));             // the main restore installs both
+
+        var finishing = new AppsItem().Preview(new RestoreContext(_backup, ann) { Pairs = pairs, Finishing = true }, default);
+        Assert.True(finishing.Single(a => a.Label == "Editor") is { Selected: false, Locked: true, Reason: SettingsItem.ForThePc });
+        Assert.True(finishing.Single(a => a.Label == "Chat") is { Selected: true, Locked: false });
+        var plan = FinishMyMove.Plan(new RestoreContext(_backup, ann) { Pairs = pairs, Finishing = true }, [new AppsItem()], Paths);
+        Assert.Equal(["Chat"], plan.Select(a => a.Label));
+    }
+
     [Fact]
     public void What_waited_because_PCPorter_ran_as_another_administrator_is_done_when_the_user_finishes()
     {
