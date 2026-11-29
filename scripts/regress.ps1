@@ -5,7 +5,9 @@
 .DESCRIPTION
   -Level fast     Tiers 1-3: unit, report golden and fixture tests. No admin, no live data. About 1 minute.
   -Level full     fast + the tests that read this PC's own data (Category=Live). About 6 minutes.
-  -Level release  full + the packaged-EXE smoke run (tier 4, one UAC prompt) when scripts\regress\smoke.ps1 exists.
+  -Level release  full + the performance re-check (Category=Perf, about 25 minutes, ~30 GB in %TEMP%) + the packaged-EXE
+                  smoke run (tier 4, through the elevated PCPorterSmoke task; -SkipElevated leaves it out).
+  The move's own elevated smoke run is by hand: scripts\regress\smoke-move.ps1 (docs/testing/smoke-list.md).
 
   Results go to C:\PCPorterCases\regress\<timestamp>\ (never the repo or OneDrive). Exit code 0 = all passed.
 
@@ -19,7 +21,8 @@ param(
     [ValidateSet('fast', 'full', 'release')] [string] $Level = 'fast',
     [string] $OutRoot = 'C:\PCPorterCases\regress',
     [switch] $Accept,
-    [switch] $SkipTests   # with -Level release: re-run only tier 4 (publish, fake drive, smoke task, render check)
+    [switch] $SkipTests,   # with -Level release: re-run only tier 4 (publish, fake drive, smoke task, render check)
+    [switch] $SkipElevated # with -Level release: the tests (and the Perf re-check) without tier 4, which runs elevated
 )
 $ErrorActionPreference = 'Stop'
 
@@ -141,8 +144,9 @@ function Invoke-Smoke {
 }
 
 $filter = switch ($Level) {
-    'fast' { 'Category!=Live&Category!=Admin&Category!=Manual' }
-    default { 'Category!=Admin&Category!=Manual' }
+    'fast' { 'Category!=Live&Category!=Admin&Category!=Manual&Category!=Perf' }
+    'full' { 'Category!=Admin&Category!=Manual&Category!=Perf' }
+    default { 'Category!=Admin&Category!=Manual' }        # release: also the performance re-check (Category=Perf)
 }
 
 Write-Host "PCPorter regression: $Level -> $run"
@@ -167,7 +171,10 @@ finally {
 }
 
 $smokeOk = $true
-if ($Level -eq 'release' -and $testsOk) { $smokeOk = [bool](Invoke-Smoke | Select-Object -Last 1) }
+if ($Level -eq 'release' -and $testsOk) {
+    if ($SkipElevated) { Write-Host 'SKIP tier 4 (the elevated smoke task): -SkipElevated. package.ps1 will not zip this build as tested.' -ForegroundColor Yellow }
+    else { $smokeOk = [bool](Invoke-Smoke | Select-Object -Last 1) }
+}
 
 $ok = $testsOk -and $smokeOk
 "level=$Level ok=$ok seconds=$([int]$sw.Elapsed.TotalSeconds)" | Out-File (Join-Path $run 'summary.txt')
