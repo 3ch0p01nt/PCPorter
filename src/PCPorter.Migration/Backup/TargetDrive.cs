@@ -66,15 +66,21 @@ public static class TargetDrive
     public static long OnDisk(long size, long clusterBytes) =>
         size <= 0 ? 0 : clusterBytes <= 1 ? size : (size + clusterBytes - 1) / clusterBytes * clusterBytes;
 
-    /// <summary>The estimate plus 5% to spare (rounded up).</summary>
-    public static long Required(long estimateBytes) => estimateBytes + (estimateBytes + 19) / 20;
+    /// <summary>
+    /// Room for what PCPorter writes besides the copies: backup.db and its journal, the reports and checklists, the app
+    /// and settings lists, sidecars. Not in the files' estimate; a few MB for most backups, so 32 MB covers it.
+    /// </summary>
+    public const long OwnFilesBytes = 32L << 20;
+
+    /// <summary>The estimate plus 5% to spare (rounded up), plus <see cref="OwnFilesBytes"/>.</summary>
+    public static long Required(long estimateBytes) => estimateBytes + (estimateBytes + 19) / 20 + OwnFilesBytes;
 
     /// <summary>Null when <paramref name="freeBytes"/> is more than <see cref="Required"/>; otherwise the plain reason.</summary>
     public static string? SpaceRefusal(string root, long freeBytes, long estimateBytes)
     {
         long required = Required(estimateBytes);
         return freeBytes > required ? null
-            : $"The backup needs about {SaveDrive.Size(required)} (with 5% to spare), but drive {root.TrimEnd('\\')} has " +
+            : $"The backup needs about {SaveDrive.Size(required)} (with 5% to spare and room for PCPorter's own files), but drive {root.TrimEnd('\\')} has " +
               $"{SaveDrive.Size(freeBytes)} free. Free up space on it or pick a bigger drive.";
     }
 

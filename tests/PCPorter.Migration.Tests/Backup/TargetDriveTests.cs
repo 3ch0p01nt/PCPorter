@@ -94,14 +94,24 @@ public class TargetDriveTests
     }
 
     [Fact]
-    public void Free_space_must_exceed_the_estimate_plus_5_percent()
+    public void A_tiny_backup_still_needs_room_for_the_database_and_reports()
     {
-        long estimate = 100 * Gb;
-        Assert.Equal(105 * Gb, TargetDrive.Required(estimate));
-        Assert.True(TargetDrive.Evaluate(Volume("NTFS", free: 105 * Gb + 1), estimate).Allowed);
-        var tight = TargetDrive.Evaluate(Volume("NTFS", free: 105 * Gb), estimate);
+        // The smoke run (2026-11-29): 168 KB of files passed the check on a drive with about 200 KB free, then
+        // backup.db and the reports filled it and the backup ended with an error instead of being refused.
+        var nearlyFull = TargetDrive.Evaluate(Volume("NTFS", free: 200 * 1024), 160 * 1024);
+        Assert.False(nearlyFull.Allowed);
+        Assert.Contains("PCPorter's own files", nearlyFull.Refusal);
+    }
+
+    [Fact]
+    public void Free_space_must_exceed_the_estimate_plus_5_percent_and_room_for_PCPorters_own_files()
+    {
+        long estimate = 100 * Gb, required = 105 * Gb + TargetDrive.OwnFilesBytes;
+        Assert.Equal(required, TargetDrive.Required(estimate));
+        Assert.True(TargetDrive.Evaluate(Volume("NTFS", free: required + 1), estimate).Allowed);
+        var tight = TargetDrive.Evaluate(Volume("NTFS", free: required), estimate);
         Assert.False(tight.Allowed);
-        Assert.Contains(SaveDrive.Size(105 * Gb), tight.Refusal);
+        Assert.Contains(SaveDrive.Size(required), tight.Refusal);
         var small = TargetDrive.Evaluate(Volume("NTFS", free: 50 * Gb), estimate);
         Assert.Contains("50 GB", small.Refusal);
         Assert.Contains("105 GB", small.Refusal);

@@ -24,7 +24,7 @@ public sealed record PreviewDisk(string? Name, string? MediaType, string? Health
 /// estimated time and whether it fits on the backup drive (sizes rounded up to its cluster size).
 /// </summary>
 /// <param name="Items">Every item's inventory (the review tree), by item id.</param>
-/// <param name="RequiredBytes">On the backup drive, cluster-aware, with 5% to spare; null when the drive could not be read.</param>
+/// <param name="RequiredBytes">On the backup drive, cluster-aware, with 5% to spare and room for PCPorter's own files; null when the drive could not be read.</param>
 public sealed record MovePlanPreview(IReadOnlyList<PreviewUser> Users, long Bytes, IReadOnlyList<PreviewApp> Apps, IReadOnlyList<PreviewSkip> Skipped,
     IReadOnlyList<PreviewDisk> OldDisks, TimeSpan EstimatedTime, long? RequiredBytes, long? FreeBytes, bool? Fits,
     IReadOnlyDictionary<string, IReadOnlyList<PlanEntry>> Items, IReadOnlyList<string> Notes)

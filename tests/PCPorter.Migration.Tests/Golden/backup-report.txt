@@ -74,7 +74,7 @@ Backed up from | The old PC's drive, plugged into this PC
 Started | <time>
 Finished | <time>
 Backup drive format | NTFS
-Space needed | 1.1 MB
+Space needed | 34.7 MB
 Made by | PCPorter <version>
 On the new PC
 Plug in this drive, start PCPorter and pick Move to my new PC > Restore onto this PC.
