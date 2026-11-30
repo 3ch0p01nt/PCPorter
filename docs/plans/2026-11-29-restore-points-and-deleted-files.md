@@ -139,9 +139,11 @@ puts them in `Documents\Recovered files` on the new PC. The checklist tells the 
 4. E4, then E5.
 5. E6 last.
 
-## Decisions for the owner
-1. **Old drive's restore points (after E0a):** if Windows only shows them with a read-write attach, should PCPorter
-   offer read-write attach (Windows may write to the drive), or stay read-only and skip them? Recommended: read-only,
-   with read-write offered as an explicit choice.
-2. **Carving (E6):** keep it in. It is the slowest and least reliable way, but sometimes the only one.
-3. **Where this goes in the roadmap:** after the real move test (A3), before the timeline (B), or after it.
+## Decisions (owner, 2026-11-29)
+1. **Old drive's restore points:** attach read-only, always. If Windows hides the restore points then, PCPorter explains
+   the risk and the owner can choose read-write for that drive. In that case restore-point recovery runs first and
+   disk undelete after.
+2. **Carving (E6):** included, built last, opt-in (never on by default), with the time estimate shown before it
+   starts.
+3. **Order:** E0 to E3 right after the real move test (A3), before the timeline. E4 is built with the timeline (B1, B2),
+   and E5 and E6 after that.

@@ -117,15 +117,16 @@ screenshots, and "Check for updates" on About (GitHub Releases; only once releas
 Left out on purpose: command palette, in-app report viewer (the reports open in the browser, which already works),
 localization.
 
-## Order
-1. A1, A2 (this week): the move is ready for the real test.
+## Order (decided 2026-11-29)
+1. A1 (done), A2: the move is ready for the real test.
 2. A3 with the owner.
-3. B1, B2 then C1: the timeline and the compromise verdict are the biggest missing value.
-4. D1, D2, D3 alongside B (small, visible).
-5. B3, C2, C3, then C4, C5, C6, D4, D5, D6.
-Milestone E: after A3 or after B; the owner decides (decision 3 of its plan). Its E4 feeds the timeline either way.
+3. E0 to E3: restore-point recovery, while the old PC and its restore points still exist.
+4. B1, B2 with E4, then C1: the timeline, the deleted files it shares a parser with, and the compromise verdict.
+5. D1, D2, D3 alongside (small, visible).
+6. B3, C2, C3, then E5, E6, E7, E8 (the restore-point part of E8 comes with E3), C4, C5, C6, D4, D5, D6.
 
-## Decisions for the owner
-1. Order: finish the move first (recommended), or start the timeline now in parallel.
-2. Timeline sources: built-in Windows APIs only (recommended: no new packages to vet), or Eric Zimmerman's MIT
-   parsers (more formats sooner, more dependencies).
+## Decisions (owner, 2026-11-29)
+1. Finish the move first.
+2. Timeline sources: built-in Windows APIs only (no new packages to vet).
+3. Signing: not pursued (A4).
+4. Milestone E: see its plan (read-only old drives, carving opt-in and last, E0 to E3 before the timeline).
