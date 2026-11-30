@@ -108,9 +108,10 @@ public sealed class BackupRun(BackupRunOptions options)
             var seen = BackupPlan.Write(store, new FileEnumerator(options.Tree, options.Excludes), options.Roots, ct);
             int gone = MarkGone(store, seen);
 
-            int planned = 0, copied = 0, skipped = 0, failed = 0, reverified = 0, mismatches = 0;
+            int planned = 0, copied = 0, skipped = 0, failed = 0, reverified = 0, mismatches = 0, optedIn = 0;
             long bytes = 0;
             BackupPause? pause = null;
+            VerifyResult? verify = null;
             bool cancelled = false;
             while (true)
             {
@@ -134,7 +135,12 @@ public sealed class BackupRun(BackupRunOptions options)
                 (copied, skipped, failed, bytes) = (copied + pass.Copied, skipped + pass.Skipped, failed + pass.Failed, bytes + pass.Bytes);
                 cancelled = pass.Cancelled;
                 pause = pass.Pause;
-                if (cancelled || pause is null) break;
+                if (cancelled) break;
+                if (pause is null)
+                {
+                    if (Finish(store!, target, ct, out optedIn, out verify, out cancelled)) break;
+                    pause = new BackupPause(PauseKind.TargetGone, "The backup drive was unplugged while the backup was being finished.");
+                }
 
                 if (pause.Kind == PauseKind.TargetGone) Close(ref store);       // backup.db is on that drive
                 Report(BackupPhase.Paused, force: true, pause.Message);
@@ -142,22 +148,40 @@ public sealed class BackupRun(BackupRunOptions options)
                 (reverified, mismatches) = (reverified + check.Checked, mismatches + check.Mismatches);
                 pause = null;
             }
-            VerifyResult? verify = null;
-            int optedIn = 0;
-            if (pause is null && !cancelled)
-            {
-                Report(BackupPhase.Finishing, force: true);
-                optedIn = CopyOptedIn(store!, ct);
-                FinishFolders(store!);
-                Report(BackupPhase.Verifying, force: true);
-                try { verify = BackupVerifier.Verify(store!, options.BackupFolder, options.Verify, ct); }
-                catch (OperationCanceledException) { cancelled = true; }
-            }
             return new BackupRunResult(planned, copied, skipped, failed, bytes, partials, gone, pause, cancelled)
                 { Reverified = reverified, ReverifyMismatches = mismatches, Verify = verify, OptedIn = optedIn };
         }
         finally { Close(ref store); }
     }
+
+    /// <summary>
+    /// After every copy: opted-in copies, folders and their times, the last commit, then verify. It counts only if the
+    /// backup drive is still there at its end: false when it went (an error on the way, or found missing afterwards, as
+    /// a read of a drive that is gone can look like a bad copy); the run then pauses and this step runs again, which is
+    /// safe (copies already held are kept, folders are made again, verify reads everything again). An error while the
+    /// drive is still there is a real one and is not caught.
+    /// </summary>
+    bool Finish(BackupStore store, VolumeFacts? target, CancellationToken ct, out int optedIn, out VerifyResult? verify, out bool cancelled)
+    {
+        (optedIn, verify, cancelled) = (0, null, false);
+        try
+        {
+            Report(BackupPhase.Finishing, force: true);
+            optedIn = CopyOptedIn(store, ct);
+            FinishFolders(store);
+            Report(BackupPhase.Verifying, force: true);
+            try { verify = BackupVerifier.Verify(store, options.BackupFolder, options.Verify, ct); }
+            catch (OperationCanceledException) { cancelled = true; return true; }
+        }
+        catch (Exception e) when ((e is IOException or UnauthorizedAccessException || ParallelCopier.IsJournalFailure(e)) && TargetGone(target)) { }
+        if (!TargetGone(target)) return true;
+        (optedIn, verify) = (0, null);
+        return false;
+    }
+
+    /// <summary>The drive the backup started on is not there now (unplugged, or another drive in its place). Unknown without a first reading.</summary>
+    bool TargetGone(VolumeFacts? started) =>
+        started is not null && options.Probe.Read(options.BackupFolder) is var now && (now is null || now.Serial != started.Serial);
 
     List<CopyJob> Jobs(BackupStore store)
     {

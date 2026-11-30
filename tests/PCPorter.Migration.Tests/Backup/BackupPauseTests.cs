@@ -172,6 +172,96 @@ public sealed class BackupPauseTests : IDisposable
         Assert.Equal(PauseKind.DiskFull, r.Pause?.Kind);
     }
 
+    // The finishing step (opted-in copies, folder times, the last commit) and verify come after every copy: an unplug
+    // there used to end the run with a raw error (the elevated smoke run, 2026-11-29).
+
+    [Fact]
+    public void Unplugging_while_the_copies_are_checked_pauses_and_the_check_runs_again_on_the_drive_plugged_back_in()
+    {
+        bool plugged = true;
+        var probe = new FakeProbe(() => plugged ? FakeProbe.Ntfs : null);
+        var control = new ScriptedControl((_, _) => { plugged = true; return true; });
+        int verifying = 0;
+        var options = Options(new FailingWriter(), probe, control) with
+        {
+            Verify = VerifyMode.Full,
+            Progress = new SyncProgress(p => { if (p.Phase == BackupPhase.Verifying && ++verifying == 1) plugged = false; }),
+        };
+
+        var r = new BackupRun(options).Run();
+
+        Assert.Equal(PauseKind.TargetGone, Assert.Single(control.Pauses).Kind);
+        Assert.Equal(2, verifying);                                          // checked again after Continue
+        Assert.Null(r.Pause);
+        Assert.True(r.Verify!.Ok);
+        Assert.Equal(40, r.Copied);
+        AllCopied(Backup);
+    }
+
+    [Fact]
+    public void A_drive_error_in_the_finishing_step_with_the_drive_gone_pauses_instead_of_ending_the_run()
+    {
+        bool plugged = true;
+        var probe = new FakeProbe(() => plugged ? FakeProbe.Ntfs : null);
+        var control = new ScriptedControl((_, _) => { plugged = true; return true; });
+        int finishing = 0;
+        var options = Options(new FailingWriter(), probe, control) with
+        {
+            Progress = new SyncProgress(p =>
+            {
+                if (p.Phase != BackupPhase.Finishing || ++finishing != 1) return;
+                plugged = false;
+                throw FailingWriter.Win32(1167);                          // ERROR_DEVICE_NOT_CONNECTED
+            }),
+        };
+
+        var r = new BackupRun(options).Run();
+
+        Assert.Equal(PauseKind.TargetGone, Assert.Single(control.Pauses).Kind);
+        Assert.Null(r.Pause);
+        Assert.True(r.Verify!.Ok);
+        AllCopied(Backup);
+    }
+
+    [Fact]
+    public void Stopping_at_an_unplug_in_the_finishing_step_ends_the_run_paused_and_the_next_run_finishes()
+    {
+        bool plugged = true;
+        var probe = new FakeProbe(() => plugged ? FakeProbe.Ntfs : null);
+        var options = Options(new FailingWriter(), probe, StopOnPause.Instance) with
+        {
+            Progress = new SyncProgress(p => { if (p.Phase == BackupPhase.Finishing) plugged = false; }),
+        };
+
+        var r = new BackupRun(options).Run();
+        Assert.Equal(PauseKind.TargetGone, r.Pause?.Kind);
+        Assert.Equal("The backup drive was unplugged while the backup was being finished.", r.Pause!.Message);   // the app and CLI add what to do
+        Assert.Null(r.Verify);
+
+        plugged = true;
+        var again = new BackupRun(Options(new FailingWriter(), probe, StopOnPause.Instance)).Run();
+        Assert.Null(again.Pause);
+        Assert.True(again.Verify!.Ok);
+        AllCopied(Backup);
+    }
+
+    [Fact]
+    public void A_drive_error_in_the_finishing_step_while_the_drive_is_still_there_is_not_hidden()
+    {
+        var probe = new FakeProbe(() => FakeProbe.Ntfs);
+        var options = Options(new FailingWriter(), probe, StopOnPause.Instance) with
+        {
+            Progress = new SyncProgress(p => { if (p.Phase == BackupPhase.Finishing) throw FailingWriter.Win32(1167); }),
+        };
+        Assert.Throws<IOException>(() => new BackupRun(options).Run());
+    }
+
+    /// <summary>Progress on the run's own thread, so a test can act at an exact phase.</summary>
+    sealed class SyncProgress(Action<BackupProgress> on) : IProgress<BackupProgress>
+    {
+        public void Report(BackupProgress value) => on(value);
+    }
+
     sealed class FakeProbe(Func<VolumeFacts?> read) : IVolumeProbe
     {
         public static readonly VolumeFacts Ntfs = new(@"T:\", "NTFS", 4096, 1L << 40, 2L << 40, 0x1111, false);
