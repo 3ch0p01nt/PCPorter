@@ -90,7 +90,7 @@ Full plan: `2026-11-29-restore-points-and-deleted-files.md`.
 - E4: deleted files from the file table (was B4).
 - E5: undelete from the disk.
 - E6: carving free space.
-- E7: bring recovered files along in the move.
+- E7: dropped (recovery stays on its own page).
 - E8: the app page and the CLI.
 
 ## Milestone D - polish  [section 6]
@@ -123,7 +123,7 @@ localization.
 3. E0 to E3: restore-point recovery, while the old PC and its restore points still exist.
 4. B1, B2 with E4, then C1: the timeline, the deleted files it shares a parser with, and the compromise verdict.
 5. D1, D2, D3 alongside (small, visible).
-6. B3, C2, C3, then E5, E6, E7, E8 (the restore-point part of E8 comes with E3), C4, C5, C6, D4, D5, D6.
+6. B3, C2, C3, then E5, E6, E8 (the restore-point part of E8 comes with E3), C4, C5, C6, D4, D5, D6.
 
 ## Decisions (owner, 2026-11-29)
 1. Finish the move first.

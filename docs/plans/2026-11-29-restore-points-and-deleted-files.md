@@ -61,14 +61,17 @@ Walk the restore point's user folders (and any folder the owner picks), compare 
 - **deleted since** (in the restore point, not on the PC now),
 - **changed since** (size or modified time differ: an older version exists),
 - unchanged ones are not listed.
-Directory walk only, no hashing until recovery. Same smart excludes as the backup (temp, caches, browser data handled
+By default only the owner's files are listed: documents, pictures, videos, music, Desktop and Downloads in user
+folders. Program, Windows and app data files are one click away ("Show all files"). Directory walk only, no hashing
+until recovery. Same smart excludes as the backup (temp, caches, browser data handled
 by the history report). Results go to the case database: path, size, times, which restore points hold it, and kind
 (document, picture, video, music, other). The list: filters by kind, folder, date and restore point; search by name;
 totals ("1,240 deleted pictures, 3.1 GB, still in the restore point of 2026-10-02").
 
 ### E3 (M) Recover from restore points
 Pick files, folders, or a whole group (such as all deleted pictures) and the restore point to take each from (newest
-by default). Each is copied to `<output>\Recovered\<restore point date>\<original path>` with its times, a SHA-256
+by default). The output defaults to `<backup drive>\PCPorter\Recovered\<date>` (another drive or folder can be picked
+each time). Each is copied to `<output>\<restore point date>\<original path>` with its times, a SHA-256
 manifest, and Mark of the Web kept. Rule 5 applies. Results go to **Recovered.html**: what came back, from where,
 what was left out and why. An older version of a changed file comes back beside the current one, never over it.
 
@@ -101,10 +104,9 @@ are dropped. Output is `Recovered\Carved\<type>\<n>.<ext>` with "no name, may be
 with the thumbnail carving (roadmap C4). Progress, pause and cancel work as in the backup. This can take hours on a
 big drive, so the ETA is shown first.
 
-### E7 (S) In the move
-The backup wizard gets an option, off by default: **Also bring back deleted files** (restore point copies and
-"space not reused yet" ones, chosen from the E2/E4 list). They go into the backup under `files\recovered\`; the restore
-puts them in `Documents\Recovered files` on the new PC. The checklist tells the owner to look through them.
+### E7 Dropped (owner, 2026-11-29)
+Recovery stays on its own page; the backup wizard gets no option for it. Recovered files are copied to the new PC like
+any other files if the owner wants them there.
 
 ### E8 (M) App page and CLI
 - **App page Get deleted files back:**
@@ -135,7 +137,7 @@ puts them in `Documents\Recovered files` on the new PC. The checklist tells the 
 ## Order
 1. E0 spikes.
 2. E1, E2, E3: restore points first. They work on SSDs and give whole files.
-3. E8 (page and CLI for restore points), then E7.
+3. E8 (page and CLI for restore points).
 4. E4, then E5.
 5. E6 last.
 
@@ -147,3 +149,7 @@ puts them in `Documents\Recovered files` on the new PC. The checklist tells the 
    starts.
 3. **Order:** E0 to E3 right after the real move test (A3), before the timeline. E4 is built with the timeline (B1, B2),
    and E5 and E6 after that.
+4. **Output:** `<backup drive>\PCPorter\Recovered\<date>` by default; another place can be picked each time.
+5. **List:** the owner's files by default (documents, pictures, videos, music, Desktop, Downloads); everything else
+   one click away.
+6. **No option in the move (E7 dropped):** recovery has its own page only.

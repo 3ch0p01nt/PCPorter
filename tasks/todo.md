@@ -231,5 +231,5 @@ published EXE. Possible later tweak: drop ReadyToRun to shrink the EXE.
 - [ ] E4 Deleted files from $MFT, $Bitmap, $UsnJrnl (feeds the timeline)
 - [ ] E5 Undelete from the disk
 - [ ] E6 Carving free space
-- [ ] E7 Bring recovered files along in the move (off by default)
+- [x] E7 Dropped (owner, 2026-11-29): recovery stays on its own page
 - [ ] E8 App page and CLI (pcporter recover)
