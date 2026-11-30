@@ -59,6 +59,13 @@ public sealed class BackupStore : IDisposable
     public int SchemaVersion { get; }
     public bool IsReadOnly { get; }
 
+    /// <summary>
+    /// Runs before each commit of waiting rows (backup speed F1: the backup drive's flush, <see cref="IVolumeFlusher"/>),
+    /// so a row is committed only after the files it describes are on the drive. When it throws, the batch is rolled
+    /// back: its rows stay as they were (planned) and are copied again.
+    /// </summary>
+    public Action? BeforeCommit { get; set; }
+
     BackupStore(SqliteConnection conn, int version, bool readOnly, TimeProvider? time)
     {
         _conn = conn;
@@ -382,8 +389,12 @@ public sealed class BackupStore : IDisposable
         _batch = null;
         _pending = 0;
         _timer?.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
-        try { batch.Commit(); }
-        finally { batch.Dispose(); }
+        try
+        {
+            BeforeCommit?.Invoke();
+            batch.Commit();
+        }
+        finally { batch.Dispose(); }          // not committed (the flush failed): disposing rolls it back
     }
 
     void ThrowIfUnusable()

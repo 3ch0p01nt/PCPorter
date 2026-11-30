@@ -21,13 +21,19 @@ public sealed class NoRecallSource : ISourceReader
 /// <summary>Writes into the backup folder. The real one is <see cref="FileSystemWriter"/>; tests inject faults (unplug, disk full).</summary>
 public interface IFileWriter
 {
+    /// <summary>
+    /// Creates <paramref name="finalPath"/> (and its folders) when nothing is there yet; null when a file is already there
+    /// (a top-up: the copy then goes through a partial and <see cref="Replace"/>, so a crash keeps the old copy).
+    /// </summary>
+    Stream? CreateNew(string finalPath);
     /// <summary>Creates (or truncates) <paramref name="partialPath"/> and its folders.</summary>
     Stream CreatePartial(string partialPath);
     /// <summary>Flushes the file's data to the drive itself, not just to Windows' cache.</summary>
     void FlushToDisk(Stream stream);
     /// <summary>Renames the partial file to its final name, replacing an older copy.</summary>
     void Replace(string partialPath, string finalPath);
-    void SetTimesAndAttributes(string path, FileTimes times, FileAttributes attributes);
+    /// <summary>Sets the times and attributes on the open file (after its last write), so no second open is needed.</summary>
+    void SetTimesAndAttributes(Stream stream, FileTimes times, FileAttributes attributes);
     /// <summary>Best effort: removes a file if it is there.</summary>
     void Delete(string path);
     /// <summary>Marks a new partial file sparse (NTFS); false where the drive cannot hold sparse files (exFAT): it is written full.</summary>
@@ -37,6 +43,19 @@ public interface IFileWriter
 /// <summary>The backup folder on a real drive, every path in its \\?\ form (long paths).</summary>
 public sealed class FileSystemWriter : IFileWriter
 {
+    public Stream? CreateNew(string finalPath)
+    {
+        var p = LongPath.Prefix(finalPath);
+        try { return Open(p); }
+        catch (DirectoryNotFoundException) { }                              // the folder's first file: make it once, here
+        catch (IOException e) when ((e.HResult & 0xFFFF) is 80 or 183) { return null; }      // ERROR_FILE_EXISTS, ERROR_ALREADY_EXISTS
+        Directory.CreateDirectory(Path.GetDirectoryName(p)!);
+        try { return Open(p); }
+        catch (IOException e) when ((e.HResult & 0xFFFF) is 80 or 183) { return null; }
+
+        static FileStream Open(string p) => new(p, FileMode.CreateNew, FileAccess.Write, FileShare.None, bufferSize: 1);
+    }
+
     public Stream CreatePartial(string partialPath)
     {
         var p = LongPath.Prefix(partialPath);
@@ -59,13 +78,14 @@ public sealed class FileSystemWriter : IFileWriter
         File.Move(LongPath.Prefix(partialPath), target, overwrite: true);
     }
 
-    public void SetTimesAndAttributes(string path, FileTimes times, FileAttributes attributes)
+    public void SetTimesAndAttributes(Stream stream, FileTimes times, FileAttributes attributes)
     {
-        var p = LongPath.Prefix(path);
-        File.SetCreationTimeUtc(p, times.CreatedUtc);
-        File.SetLastWriteTimeUtc(p, times.ModifiedUtc);
-        File.SetLastAccessTimeUtc(p, times.AccessedUtc);
-        File.SetAttributes(p, attributes == 0 ? FileAttributes.Normal : attributes);      // last: read-only would refuse the times
+        // On the open handle, after the last write: times set explicitly are not changed again when the file closes.
+        var h = ((FileStream)stream).SafeFileHandle;
+        File.SetCreationTimeUtc(h, times.CreatedUtc);
+        File.SetLastWriteTimeUtc(h, times.ModifiedUtc);
+        File.SetLastAccessTimeUtc(h, times.AccessedUtc);
+        File.SetAttributes(h, attributes == 0 ? FileAttributes.Normal : attributes);     // read-only too: it only stops later opens
     }
 
     public void Delete(string path)
@@ -104,8 +124,11 @@ public sealed record CopyResult(CopyOutcome Outcome, CopyFailure Failure, string
 }
 
 /// <summary>
-/// Copies one file into the backup (plan 2026-11-28 section 5.1): write name.partial, flush it to the drive, rename it,
-/// set its times and attributes, then commit its row. A source read error is retried <see cref="ReadRetries"/> times,
+/// Copies one file into the backup (plan 2026-11-28 section 5.1, backup speed F2): a new file is written under its final
+/// name in one open, its times and attributes set on that open file, then flushed (or, in a run with a drive-wide flush,
+/// left for the flush before its row is committed: <see cref="BackupStore.BeforeCommit"/>). A file already in the
+/// backup (a top-up) goes through name.partial and a rename, so a crash keeps the old copy. Its row is committed after.
+/// A source read error is retried <see cref="ReadRetries"/> times,
 /// then becomes a failed row and the run goes on; a full or unplugged drive stops at once (<see cref="CopyResult.PausesRun"/>).
 /// Cloud placeholders are never opened. With <paramref name="quarantine"/>, programs, scripts, macro documents and disk
 /// images (by name, never opened) and files that start like a program (MZ, seen in the first bytes read) are not
@@ -161,35 +184,44 @@ public sealed class Copier(ISourceReader source, IFileWriter writer, int bufferS
             for (int attempt = 1; ; attempt++)
             {
                 ct.ThrowIfCancellationRequested();
+                string? written = null;         // the file this attempt created: removed again when it fails
                 try
                 {
                     string hash;
                     long length;
+                    bool replacing = false;
                     using (var src = OpenSource(entry.SourcePath))
-                    using (var dst = writer.CreatePartial(partial))
                     {
-                        bool keepSparse = sparse && writer.MakeSparse(dst);
-                        (hash, length) = FileHasher.CopyAndHash(new SourceGuard(src), dst, buffer, ct, keepSparse,
-                            quarantine ? first => QuarantineRules.Classify("", first) == Q.None : null);
-                        writer.FlushToDisk(dst);
+                        // A new file is written under its final name in one open; one already in the backup (a top-up)
+                        // through a partial, so a crash before the rename keeps the old copy.
+                        var dst = writer.CreateNew(finalPath);
+                        if (dst is not null) written = finalPath;
+                        else { dst = writer.CreatePartial(partial); written = partial; replacing = true; }
+                        using (dst)
+                        {
+                            bool keepSparse = sparse && writer.MakeSparse(dst);
+                            (hash, length) = FileHasher.CopyAndHash(new SourceGuard(src), dst, buffer, ct, keepSparse,
+                                quarantine ? first => QuarantineRules.Classify("", first) == Q.None : null);
+                            writer.SetTimesAndAttributes(dst, entry.Times, entry.Attrs & Kept);
+                            writer.FlushToDisk(dst);
+                        }
                     }
-                    writer.Replace(partial, finalPath);
-                    writer.SetTimesAndAttributes(finalPath, entry.Times, entry.Attrs & Kept);
+                    if (replacing) writer.Replace(partial, finalPath);
                     return new(CopyOutcome.Copied, CopyFailure.None, hash, length, null, attempt);
                 }
                 catch (FileHasher.RejectedException)
                 {
-                    writer.Delete(partial);
+                    Remove(written);
                     return Quarantined(Q.MzHeader, attempt);
                 }
                 catch (SourceFault f) when (f.InnerException is CloudOnlyFileException)
                 {
-                    writer.Delete(partial);
+                    Remove(written);
                     return new(CopyOutcome.Skipped, CopyFailure.None, null, 0, CloudOnly, attempt);
                 }
                 catch (SourceFault f)
                 {
-                    writer.Delete(partial);
+                    Remove(written);
                     var (failure, retry) = ClassifySource(f.InnerException!);
                     if (retry && attempt <= ReadRetries)
                     {
@@ -200,18 +232,23 @@ public sealed class Copier(ISourceReader source, IFileWriter writer, int bufferS
                 }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException)
                 {
-                    writer.Delete(partial);
+                    Remove(written);
                     var failure = ClassifyTarget(e);
                     return new(CopyOutcome.Failed, failure, null, 0, TargetReason(failure, e), attempt);
                 }
                 catch
                 {
-                    writer.Delete(partial);      // cancelled, or a bug: never leave a half-written file behind
+                    Remove(written);      // cancelled, or a bug: never leave a half-written file behind
                     throw;
                 }
             }
         }
         finally { ArrayPool<byte>.Shared.Return(buffer); }
+    }
+
+    void Remove(string? written)
+    {
+        if (written is not null) writer.Delete(written);
     }
 
     Stream OpenSource(string path)

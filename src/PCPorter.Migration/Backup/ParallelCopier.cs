@@ -4,7 +4,7 @@ namespace PCPorter.Migration.Backup;
 
 /// <summary>
 /// Copy speed settings (spike 0.10, docs/spikes/exfat-throughput.md): readers fill memory buffers for small files, small-file
-/// writers write them (partial, flush, rename), and files of <see cref="LargeFileBytes"/> or more go through one
+/// writers write them (as <see cref="Copier"/> does), and files of <see cref="LargeFileBytes"/> or more go through one
 /// dedicated large-file writer that streams them in <see cref="LargeBufferBytes"/> pieces. The queue between readers
 /// and writers holds at most <see cref="ChannelItems"/> files and <see cref="ChannelBytes"/>, so readers cannot fill memory.
 /// Task 7.3 tunes the values on real USB drives.

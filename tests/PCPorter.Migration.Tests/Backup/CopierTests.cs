@@ -49,23 +49,50 @@ public sealed class CopierTests : IDisposable
     }
 
     [Fact]
-    public void Partial_then_flush_then_rename_then_times_and_attributes_then_the_row()
+    public void A_new_file_is_written_under_its_final_name_in_one_open_with_its_times_then_flushed_then_the_row()
     {
+        // Backup speed F2: one open per file (the owner's USB drive: 13 small files/s with six opens each).
         var data = Bytes(1000);
         using var store = BackupStore.Open(Path.Combine(_dir.FullName, "backup.db"));
         store.UpsertPlanned([Entry(@"C:\old\a.bin", data.Length)]);
         var entry = store.Entries().Single();
         var writer = new FaultyWriter();
         var copier = Make(new FakeSource { [@"C:\old\a.bin"] = data }, writer);
-        writer.OnStep = step => { if (step == "times") writer.Log.Add($"row:{store.Entries().Single().Status}"); return null; };
+        writer.OnStep = step => { if (step == "flush") writer.Log.Add($"row:{store.Entries().Single().Status}"); return null; };
 
         var result = copier.CopyAndRecord(store, entry, Target(), default);
         store.Flush();
 
-        Assert.Equal(["create " + Target() + ".partial", "flush", "rename " + Target(), "row:Planned", "times " + Target()], writer.Log);
+        Assert.Equal(["create " + Target(), "times", "row:Planned", "flush"], writer.Log);
         var row = store.Entries().Single();
         Assert.Equal(EntryStatus.Copied, row.Status);
         Assert.Equal(result.HashXx3, row.HashXx3);
+        Assert.False(File.Exists(Target() + ".partial"));
+    }
+
+    [Fact]
+    public void A_file_already_in_the_backup_is_replaced_through_a_partial_so_a_crash_keeps_the_old_copy()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(Target())!);
+        File.WriteAllText(Target(), "old copy");
+        var data = Bytes(1000);
+        var writer = new FaultyWriter();
+
+        var result = Make(new FakeSource { [@"C:\old\a.bin"] = data }, writer).Copy(Entry(@"C:\old\a.bin", data.Length), Target(), default);
+
+        Assert.Equal(CopyOutcome.Copied, result.Outcome);
+        Assert.Equal(["exists " + Target(), "create " + Target() + ".partial", "times", "flush", "rename " + Target()], writer.Log);
+        Assert.Equal(data, File.ReadAllBytes(Target()));
+        Assert.Equal(Times.ModifiedUtc, File.GetLastWriteTimeUtc(Target()));
+    }
+
+    [Fact]
+    public void A_new_file_whose_write_fails_is_removed_from_the_backup()
+    {
+        var writer = new FaultyWriter { OnStep = s => s == "write" ? Win32(112) : null };
+        var result = Make(new FakeSource { [@"C:\old\a.bin"] = Bytes(100_000) }, writer).Copy(Entry(@"C:\old\a.bin", 100_000), Target(), default);
+        Assert.Equal(CopyFailure.DiskFull, result.Failure);
+        Assert.False(File.Exists(Target()));
     }
 
     [Fact]
@@ -178,9 +205,11 @@ public sealed class CopierTests : IDisposable
     [InlineData("write", 39, CopyFailure.DiskFull)]        // ERROR_HANDLE_DISK_FULL
     [InlineData("flush", 21, CopyFailure.TargetGone)]      // ERROR_NOT_READY
     [InlineData("create", 1167, CopyFailure.TargetGone)]   // ERROR_DEVICE_NOT_CONNECTED
-    [InlineData("rename", 55, CopyFailure.TargetGone)]     // ERROR_DEV_NOT_EXIST
+    [InlineData("times", 1167, CopyFailure.TargetGone)]
+    [InlineData("rename", 55, CopyFailure.TargetGone)]     // ERROR_DEV_NOT_EXIST (only a top-up renames)
     public void A_full_or_unplugged_drive_pauses_the_run_and_leaves_the_row_planned(string step, int error, CopyFailure expected)
     {
+        if (step == "rename") { Directory.CreateDirectory(Path.GetDirectoryName(Target())!); File.WriteAllText(Target(), "old copy"); }
         using var store = BackupStore.Open(Path.Combine(_dir.FullName, "backup.db"));
         store.UpsertPlanned([Entry(@"C:\old\a.bin", 100_000)]);
         var writer = new FaultyWriter { OnStep = s => s == step ? Win32(error) : null };
@@ -316,6 +345,14 @@ public sealed class CopierTests : IDisposable
 
         void Step(string step) { if (OnStep(step) is { } e) throw e; }
 
+        public Stream? CreateNew(string finalPath)
+        {
+            Step("create");
+            if (_real.CreateNew(finalPath) is not { } s) { Log.Add("exists " + finalPath); return null; }
+            Log.Add("create " + finalPath);
+            return new FaultyStream(s, this);
+        }
+
         public Stream CreatePartial(string partialPath)
         {
             Step("create");
@@ -337,11 +374,11 @@ public sealed class CopierTests : IDisposable
             _real.Replace(partialPath, finalPath);
         }
 
-        public void SetTimesAndAttributes(string path, FileTimes times, FileAttributes attributes)
+        public void SetTimesAndAttributes(Stream stream, FileTimes times, FileAttributes attributes)
         {
             Step("times");
-            Log.Add("times " + path);
-            _real.SetTimesAndAttributes(path, times, attributes);
+            Log.Add("times");
+            _real.SetTimesAndAttributes(((FaultyStream)stream).Inner, times, attributes);
         }
 
         public void Delete(string path) => _real.Delete(path);

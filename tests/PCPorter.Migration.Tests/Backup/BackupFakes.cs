@@ -49,9 +49,16 @@ sealed class FailingWriter : IFileWriter
         if (FailCreate(n, partialPath) is { } error) throw Win32(error);
         return _real.CreatePartial(partialPath);
     }
+    public Stream? CreateNew(string finalPath)
+    {
+        if (File.Exists(finalPath)) return null;          // a top-up: the copier goes on with CreatePartial (counted there)
+        int n = Interlocked.Increment(ref _creates);
+        if (FailCreate(n, finalPath) is { } error) throw Win32(error);
+        return _real.CreateNew(finalPath);
+    }
     public void FlushToDisk(Stream stream) => _real.FlushToDisk(stream);
     public void Replace(string partialPath, string finalPath) => _real.Replace(partialPath, finalPath);
-    public void SetTimesAndAttributes(string path, FileTimes times, FileAttributes attributes) => _real.SetTimesAndAttributes(path, times, attributes);
+    public void SetTimesAndAttributes(Stream stream, FileTimes times, FileAttributes attributes) => _real.SetTimesAndAttributes(stream, times, attributes);
     public void Delete(string path) => _real.Delete(path);
 
     public static IOException Win32(int code) => new($"win32 error {code}", unchecked((int)0x80070000) | code);

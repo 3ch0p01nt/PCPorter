@@ -13,6 +13,11 @@ public sealed record BackupRunOptions
     public required ISourceReader Source { get; init; }
     public IFileTree Tree { get; init; } = Win32FileTree.Instance;
     public IFileWriter Writer { get; init; } = new FileSystemWriter();
+    /// <summary>
+    /// The backup drive's flusher for the backup folder (backup speed F1), or null when there is none: then each file is
+    /// flushed on its own. With one, files are not flushed one by one and the drive is flushed before each commit.
+    /// </summary>
+    public Func<string, IVolumeFlusher?> Flusher { get; init; } = VolumeFlusher.TryFor;
     public ExcludeRules Excludes { get; init; } = new(RuleSet.BuiltIn());
     public CopyTuning Tuning { get; init; } = CopyTuning.Default;
     /// <summary>The backup drive's facts (serial, format, free space, dirty bit).</summary>
@@ -70,6 +75,16 @@ public sealed class BackupRun(BackupRunOptions options)
     int _filesTotal;
     long _bytesTotal;
     DateTimeOffset _lastReport = DateTimeOffset.MinValue;
+    IVolumeFlusher? _flusher;
+    IFileWriter _writer = options.Writer;           // with a drive flush: files are not flushed one by one
+
+    /// <summary>Opens backup.db; with a drive flush, every commit waits for it (backup speed F1).</summary>
+    BackupStore OpenStore()
+    {
+        var store = BackupStore.Open(BackupLayout.Db(options.BackupFolder), options.Time);
+        if (_flusher is { } f) store.BeforeCommit = f.Flush;
+        return store;
+    }
 
     /// <summary>Runs the backup on this thread (the sleep block belongs to it).</summary>
     public BackupRunResult Run(CancellationToken ct = default)
@@ -101,7 +116,9 @@ public sealed class BackupRun(BackupRunOptions options)
         Directory.CreateDirectory(options.BackupFolder);
         if (options.Excludes.Keeps("secrets")) BackupLayout.CreateSecretsFolder(options.BackupFolder);
         var target = options.Probe.Read(options.BackupFolder);
-        BackupStore? store = BackupStore.Open(BackupLayout.Db(options.BackupFolder), options.Time);
+        _flusher = options.Flusher(options.BackupFolder);
+        _writer = _flusher is null ? options.Writer : new DeferredFlushWriter(options.Writer);
+        BackupStore? store = OpenStore();
         try
         {
             int partials = BackupLayout.RemovePartials(options.BackupFolder);
@@ -129,7 +146,7 @@ public sealed class BackupRun(BackupRunOptions options)
                 Report(BackupPhase.Copying, force: true);
                 var watch = target is null ? null : new FreeSpaceWatch(options.Probe, target.Root, Estimate(target, jobs));
                 var current = store!;
-                var copier = new ParallelCopier(options.Source, options.Writer, options.Tuning, options.RetryWait, (job, r) => AfterEach(current, job, r, watch),
+                var copier = new ParallelCopier(options.Source, _writer, options.Tuning, options.RetryWait, (job, r) => AfterEach(current, job, r, watch),
                     options.Quarantine);
                 var pass = copier.Run(store!, jobs, ct, () => options.Control.PauseRequested);
                 (copied, skipped, failed, bytes) = (copied + pass.Copied, skipped + pass.Skipped, failed + pass.Failed, bytes + pass.Bytes);
@@ -255,7 +272,7 @@ public sealed class BackupRun(BackupRunOptions options)
         var rows = store.Quarantine().Where(q => q.OptedIn && q.SignatureStatus == "valid").ToList();
         if (rows.Count == 0) return 0;
         var entries = store.Entries().Where(e => e.Kind == EntryKind.File).ToLookup(e => e.SourcePath, StringComparer.OrdinalIgnoreCase);
-        var copier = new Copier(options.Source, options.Writer, wait: options.RetryWait);
+        var copier = new Copier(options.Source, _writer, wait: options.RetryWait);
         int copied = 0;
         foreach (var q in rows)
         {
@@ -266,7 +283,7 @@ public sealed class BackupRun(BackupRunOptions options)
             if (copier.Copy(entry, path, ct).Outcome != CopyOutcome.Copied) continue;
             using (var s = File.OpenRead(Core.IO.LongPath.Prefix(path)))
                 if (Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(s)) == q.Sha256) { copied++; continue; }
-            options.Writer.Delete(path);
+            _writer.Delete(path);
         }
         return copied;
     }
@@ -280,13 +297,13 @@ public sealed class BackupRun(BackupRunOptions options)
         if (options.Metadata?.Read(e.SourcePath, options.Source) is not { IsEmpty: false } meta) return null;
         try
         {
-            Sidecars.Write(options.Writer, Sidecars.PathOf(options.BackupFolder, e), meta);
+            Sidecars.Write(_writer, Sidecars.PathOf(options.BackupFolder, e), meta);
             store.SetSidecar(e.Id, true);
             return null;
         }
         catch (Exception x) when (x is IOException or UnauthorizedAccessException)
         {
-            options.Writer.Delete(Sidecars.PathOf(options.BackupFolder, e) + Copier.PartialSuffix);
+            _writer.Delete(Sidecars.PathOf(options.BackupFolder, e) + Copier.PartialSuffix);
             return Copier.ClassifyTarget(x) switch
             {
                 CopyFailure.DiskFull => new BackupPause(PauseKind.DiskFull, "The backup drive is full."),
@@ -321,7 +338,7 @@ public sealed class BackupRun(BackupRunOptions options)
             }
             if (store is null)
             {
-                try { store = BackupStore.Open(BackupLayout.Db(options.BackupFolder), options.Time); }
+                try { store = OpenStore(); }
                 catch (Exception e) when (ParallelCopier.IsJournalFailure(e))
                 {
                     pause = new BackupPause(PauseKind.TargetGone, $"The backup drive cannot be read yet: {e.Message}");
