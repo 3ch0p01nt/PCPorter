@@ -142,3 +142,9 @@
 ## Elevated checks stay out of the agent's runs (2026-11-29, Phase 7)
 - The release level starts the elevated PCPorterSmoke task when its copy of smoke.ps1 matches. An unelevated agent
   run uses `regress.ps1 -Level release -SkipElevated`; the elevated parts (tier 4, smoke-move.ps1) are the owner's.
+
+## 2026-11-29: never run the published PCPorter.exe from this shell
+- The EXE's manifest is requireAdministrator: starting it at all (even `--version`) from the non-elevated shell puts a
+  UAC prompt on the owner's screen. Read the version from the file instead:
+  `(Get-Item C:\PCPorter-dist\PCPorter\PCPorter.exe).VersionInfo.ProductVersion`.
+- The only admin runs are ones the owner asked for (Start-Process -Verb RunAs for the smoke run, after they say yes).
