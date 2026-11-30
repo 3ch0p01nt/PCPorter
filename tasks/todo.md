@@ -233,3 +233,14 @@ published EXE. Possible later tweak: drop ReadyToRun to shrink the EXE.
 - [ ] E6 Carving free space
 - [x] E7 Dropped (owner, 2026-11-29): recovery stays on its own page
 - [ ] E8 App page and CLI (pcporter recover)
+
+## Milestone F: backup speed (docs/plans/2026-11-30-backup-speed.md)
+- [ ] F1 One volume flush per batch (rows committed only after it)
+- [ ] F2 One open per file (times on the handle, no .partial for new files, folder cache)
+- [ ] F3 Writers sized from a short measurement (default 4)
+- [ ] F4 Sidecars into backup.db
+- [ ] Owner reruns the bench and a real backup
+- [ ] F5 Files under 1 MB in zip packs (owner decides)
+- [ ] F6 Verify that reads the drive, packs read sequentially
+- [ ] F7 Time estimate from files/s and MB/s
+- [ ] F8 Bench in the release checklist; perf scenario

@@ -93,6 +93,18 @@ Full plan: `2026-11-29-restore-points-and-deleted-files.md`.
 - E7: dropped (recovery stays on its own page).
 - E8: the app page and the CLI.
 
+## Milestone F - backup speed  [section 1]
+Full plan: `2026-11-30-backup-speed.md`. Measured on the owner's USB hard drive: 13 small files/s today. Expected
+8-11x from F1-F4 and about 130x for small files with packing (F5).
+- F1: one volume flush per batch.
+- F2: one open per file.
+- F3: writers sized from a short measurement.
+- F4: sidecars into backup.db.
+- F5: small files packed into zip packs.
+- F6: verify that reads the drive.
+- F7: an honest time estimate.
+- F8: measurement and the release gate.
+
 ## Milestone D - polish  [section 6]
 D1 (M) **App clarity** (P1, app part): "Start here" (which PC is this, what order), one save folder shared by all
 pages, rough time on progress, "Next step" after each run, "My old PC won't start" on Home, the pages laid out alike,
@@ -118,7 +130,7 @@ Left out on purpose: command palette, in-app report viewer (the reports open in 
 localization.
 
 ## Order (decided 2026-11-29)
-1. A1 (done), A2: the move is ready for the real test.
+1. A1 (done), A2 (move smoke green 2026-11-30; release level next), then F1 to F4 (backup speed, the owner is waiting on it).
 2. A3 with the owner.
 3. E0 to E3: restore-point recovery, while the old PC and its restore points still exist.
 4. B1, B2 with E4, then C1: the timeline, the deleted files it shares a parser with, and the compromise verdict.
