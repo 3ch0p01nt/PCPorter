@@ -209,7 +209,7 @@ published EXE. Possible later tweak: drop ReadyToRun to shrink the EXE.
 - [ ] B1 Timeline event model and Timeline.html with coverage panel
 - [ ] B2 Event logs, offline registry, Recycle Bin, LNK and Jump Lists, PSReadLine
 - [ ] B3 Prefetch, Amcache, SRUM, ActivitiesCache, ShellBags
-- [ ] B4 $UsnJrnl and $MFT (admin)
+- [ ] B4 moved to E4
 - [ ] C1 Compromise verdict in the health and security report
 - [ ] C2 USB, networks, screen time sections
 - [ ] C3 Download origin in History.html
@@ -222,3 +222,14 @@ published EXE. Possible later tweak: drop ReadyToRun to shrink the EXE.
 - [ ] D4 Report accessibility
 - [ ] D5 Compatibility items
 - [ ] D6 Distribution
+
+## Milestone E: restore points and deleted files (docs/plans/2026-11-29-restore-points-and-deleted-files.md)
+- [ ] E0 Spikes: old drive's restore points, raw volume reads, free space in a shadow copy
+- [ ] E1 Restore point inventory (all volumes, old drive)
+- [ ] E2 What changed since each restore point (deleted, changed)
+- [ ] E3 Recover from restore points (Recovered.html, manifest, never onto the searched drive)
+- [ ] E4 Deleted files from $MFT, $Bitmap, $UsnJrnl (feeds the timeline)
+- [ ] E5 Undelete from the disk
+- [ ] E6 Carving free space
+- [ ] E7 Bring recovered files along in the move (off by default)
+- [ ] E8 App page and CLI (pcporter recover)

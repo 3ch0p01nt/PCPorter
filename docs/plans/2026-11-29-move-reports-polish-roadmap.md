@@ -47,9 +47,8 @@ and Jump Lists; PSReadLine history.
 B3 (M) **Program and usage sources:** Prefetch (Windows 10/11 compressed format), Amcache, SRUM (the ESE reader is
 already in Forensics/Ese), ActivitiesCache.db, ShellBags.
 
-B4 (L, admin) **File system history:** the NTFS change journal ($UsnJrnl: create, rename, delete for recent weeks)
-and $MFT (every file record, deleted files marked "recoverable?"). Read-only raw volume access; read from a
-snapshot when live.
+B4 **File system history** moved to milestone E (item E4): the same $MFT and $UsnJrnl parsers list deleted files and
+feed the timeline.
 
 Every parser: hostile-input tests (truncated, corrupt, huge) with `Bounded`, timestamp converter tests, fixtures made
 by us; reads never change the source (hash before and after).
@@ -79,8 +78,20 @@ C6 (M) **Report clarity** (improvement plan P1, reports part): health banner "N 
 "Check this" vs "FYI", what we found / what to do / why on every row, folded OK rows, plain top sentence on History and
 Thumbnails, one vocabulary, print styles.
 
-Later (not in this roadmap): restore-point "time travel" browsing, an undelete view, the workbench (search across
-everything, tags, saved filters), daily story journal, activity calendar.
+Later (not in this roadmap): the workbench (search across everything, tags, saved filters), daily story journal,
+activity calendar.
+
+## Milestone E - restore points and deleted files  [sections 1 and 5]
+Full plan: `2026-11-29-restore-points-and-deleted-files.md`.
+- E0: spikes.
+- E1: restore point inventory.
+- E2: what changed since each restore point.
+- E3: recover from restore points.
+- E4: deleted files from the file table (was B4).
+- E5: undelete from the disk.
+- E6: carving free space.
+- E7: bring recovered files along in the move.
+- E8: the app page and the CLI.
 
 ## Milestone D - polish  [section 6]
 D1 (M) **App clarity** (P1, app part): "Start here" (which PC is this, what order), one save folder shared by all
@@ -111,7 +122,8 @@ localization.
 2. A3 with the owner.
 3. B1, B2 then C1: the timeline and the compromise verdict are the biggest missing value.
 4. D1, D2, D3 alongside B (small, visible).
-5. B3, C2, C3, then B4, C4, C5, C6, D4, D5, D6.
+5. B3, C2, C3, then C4, C5, C6, D4, D5, D6.
+Milestone E: after A3 or after B; the owner decides (decision 3 of its plan). Its E4 feeds the timeline either way.
 
 ## Decisions for the owner
 1. Order: finish the move first (recommended), or start the timeline now in parallel.
