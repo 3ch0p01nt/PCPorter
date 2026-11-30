@@ -201,7 +201,7 @@ published EXE. Possible later tweak: drop ReadyToRun to shrink the EXE.
 - [ ] Phases 1-7 per the plan; owner runs docs/testing/move-checklist.md on the real PCs
 
 ## Roadmap 2026-11-29: move, reports, polish (docs/plans/2026-11-29-move-reports-polish-roadmap.md)
-- [ ] A1 Unplug in the finishing step pauses instead of crashing
+- [x] A1 Unplug in the finishing step pauses instead of crashing
 - [ ] A2 Third elevated smoke run green; release level; package
 - [ ] A3 Real move on a VM or the new PC (move-checklist, spike 0.7)
 - [x] A4 Signing: not pursued (owner, 2026-11-29); unsigned EXE, manual path if Smart App Control blocks it
