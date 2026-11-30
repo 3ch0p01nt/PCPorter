@@ -7,10 +7,13 @@ namespace PCPorter.Migration.Backup;
 /// writers write them (as <see cref="Copier"/> does), and files of <see cref="LargeFileBytes"/> or more go through one
 /// dedicated large-file writer that streams them in <see cref="LargeBufferBytes"/> pieces. The queue between readers
 /// and writers holds at most <see cref="ChannelItems"/> files and <see cref="ChannelBytes"/>, so readers cannot fill memory.
-/// Task 7.3 tunes the values on real USB drives.
+/// Task 7.3 tunes the values on real USB drives. Backup speed F3: 4 small-file writers (the owner's USB hard drive was
+/// fastest with 4: the writers mostly wait on file closes, which Defender holds while it scans), and a run with at least
+/// <see cref="TrialMinFiles"/> small files first copies <see cref="TrialFiles"/> with each of 2, 4 and 8 writers and
+/// keeps the fastest (<see cref="WriterTrial"/>); 0 turns the trial off.
 /// </summary>
-public sealed record CopyTuning(int Readers = 4, int SmallWriters = 2, long LargeFileBytes = 8L << 20, int LargeBufferBytes = 4 << 20,
-    int ChannelItems = 64, long ChannelBytes = 256L << 20)
+public sealed record CopyTuning(int Readers = 4, int SmallWriters = 4, long LargeFileBytes = 8L << 20, int LargeBufferBytes = 4 << 20,
+    int ChannelItems = 64, long ChannelBytes = 256L << 20, int TrialFiles = 300, int TrialMinFiles = 3000)
 {
     public static readonly CopyTuning Default = new();
 
@@ -33,7 +36,25 @@ public enum PauseKind { TargetGone, DiskFull, Owner }
 public sealed record BackupPause(PauseKind Kind, string Message);
 
 /// <summary>What one copy pass did. <see cref="Pause"/> set: the run paused (the rest stays planned); <see cref="Cancelled"/>: the owner cancelled.</summary>
-public sealed record CopyPassResult(int Copied, int Skipped, int Failed, long Bytes, BackupPause? Pause, bool Cancelled);
+public sealed record CopyPassResult(int Copied, int Skipped, int Failed, long Bytes, BackupPause? Pause, bool Cancelled)
+{
+    public static readonly CopyPassResult None = new(0, 0, 0, 0, null, false);
+
+    /// <summary>This pass followed by <paramref name="next"/> (the next one's pause and cancel win).</summary>
+    public CopyPassResult Then(CopyPassResult next) =>
+        new(Copied + next.Copied, Skipped + next.Skipped, Failed + next.Failed, Bytes + next.Bytes, next.Pause, next.Cancelled);
+}
+
+/// <summary>Backup speed F3: picks the small-file writer count from a short measurement at the start of a run.</summary>
+public static class WriterTrial
+{
+    /// <summary>The writer counts tried, in order.</summary>
+    public static readonly int[] Candidates = [2, 4, 8];
+
+    /// <summary>The count with the most files per second (a tie: the fewer writers); <paramref name="fallback"/> without measurements.</summary>
+    public static int Pick(IReadOnlyList<(int Writers, double FilesPerSecond)> measured, int fallback) =>
+        measured.Count == 0 ? fallback : measured.OrderByDescending(m => m.FilesPerSecond).ThenBy(m => m.Writers).First().Writers;
+}
 
 /// <summary>
 /// Copies many files at once per <see cref="CopyTuning"/>, with the same per-file rules as <see cref="Copier"/> (each

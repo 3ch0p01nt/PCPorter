@@ -49,10 +49,10 @@ public sealed class BackupStoreTests : IDisposable
     public void A_new_file_has_the_current_schema_every_table_and_wal()
     {
         using var store = BackupStore.Open(DbPath);
-        Assert.Equal(2, store.SchemaVersion);
-        Assert.Equal(2, BackupStore.CurrentSchema);
+        Assert.Equal(3, store.SchemaVersion);
+        Assert.Equal(3, BackupStore.CurrentSchema);
         Assert.Equal(1, ScalarOnSecondConnection("SELECT count(*) FROM pragma_table_info('quarantine') WHERE name = 'original_path'"));
-        foreach (var table in new[] { "meta", "users", "entries", "quarantine", "item_payloads", "restore_runs", "restore_actions", "user_pairs" })
+        foreach (var table in new[] { "meta", "users", "entries", "quarantine", "item_payloads", "restore_runs", "restore_actions", "user_pairs", "sidecars" })
             Assert.Equal(1, ScalarOnSecondConnection($"SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = '{table}'"));
         Assert.Equal("wal", store.JournalMode);
     }
@@ -326,7 +326,7 @@ public sealed class BackupStoreTests : IDisposable
         }
         using (var store = BackupStore.Open(DbPath))                 // a top-up upgrades it
         {
-            Assert.Equal(2, store.SchemaVersion);
+            Assert.Equal(BackupStore.CurrentSchema, store.SchemaVersion);
             store.AddQuarantine(new QuarantineRow(read, 3, "bb", "extension", "unsigned", null, false) { OriginalPath = original });
         }
         using var reader = BackupStore.OpenReadOnly(DbPath);

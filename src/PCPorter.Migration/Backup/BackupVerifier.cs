@@ -32,7 +32,8 @@ public static class BackupVerifier
             ct.ThrowIfCancellationRequested();
             var row = rows[i];
             var why = Check(BackupLayout.PathOf(backupFolder, row), row, mode == VerifyMode.Full, ct);
-            if (why is null && row.HasSidecar && !File.Exists(LongPath.Prefix(Path.GetFullPath(Sidecars.PathOf(backupFolder, row)))))
+            if (why is null && row.HasSidecar && store.Sidecar(row.Id) is null       // format 3 keeps it in backup.db, older ones in meta\
+                && !File.Exists(LongPath.Prefix(Path.GetFullPath(Sidecars.PathOf(backupFolder, row)))))
                 why = "Its permissions and extra data (sidecar) are missing from the backup drive.";
             if (why is not null)
             {

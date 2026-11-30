@@ -140,10 +140,11 @@ public static partial class RestoreFileWriter
     {
         try
         {
+            if (context.Backup.Sidecar(e) is { } json) return Sidecars.Read(json);        // format 3 on: in backup.db
             using var s = context.Backup.OpenStored(Path.Combine(BackupLayout.MetaFolder, e.ItemId, e.StoredRelPath + Sidecars.Extension));
             return Sidecars.Read(s);
         }
-        catch (Exception x) when (x is IOException or UnauthorizedAccessException or JsonException or InvalidDataException) { return null; }
+        catch (Exception x) when (x is IOException or UnauthorizedAccessException or JsonException or InvalidDataException or Microsoft.Data.Sqlite.SqliteException) { return null; }
     }
 
     /// <summary>The zone in a Zone.Identifier stream ("[ZoneTransfer] ZoneId=3"); 0 when it has none.</summary>

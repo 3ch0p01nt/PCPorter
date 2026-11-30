@@ -52,6 +52,8 @@ public sealed record BackupRunResult(int Planned, int Copied, int Skipped, int F
     public int OptedIn { get; init; }
     /// <summary>The read-back check at the end; null when the run did not get that far (paused, cancelled).</summary>
     public VerifyResult? Verify { get; init; }
+    /// <summary>The small-file writers the run copied with (backup speed F3: the trial's pick, or the default).</summary>
+    public int Writers { get; init; }
 }
 
 /// <summary>
@@ -139,16 +141,15 @@ public sealed class BackupRun(BackupRunOptions options)
                     lock (_gate)
                     {
                         (_filesTotal, _bytesTotal) = (jobs.Count, jobs.Sum(j => j.Entry.Size));
-                        _eta = new EtaModel(options.Time, _bytesTotal, _filesTotal);
+                        var large = options.Tuning.LargeFileBytes;
+                        _eta = new EtaModel(options.Time, _bytesTotal, _filesTotal, new EtaSplit(
+                            jobs.Count(j => j.Entry.Size < large), jobs.Where(j => j.Entry.Size >= large).Sum(j => j.Entry.Size)));
                     }
                 }
                 lock (_gate) _eta!.Restart();          // a pause does not count as slow copying
                 Report(BackupPhase.Copying, force: true);
                 var watch = target is null ? null : new FreeSpaceWatch(options.Probe, target.Root, Estimate(target, jobs));
-                var current = store!;
-                var copier = new ParallelCopier(options.Source, _writer, options.Tuning, options.RetryWait, (job, r) => AfterEach(current, job, r, watch),
-                    options.Quarantine);
-                var pass = copier.Run(store!, jobs, ct, () => options.Control.PauseRequested);
+                var pass = CopyPass(store!, jobs, watch, ct);
                 (copied, skipped, failed, bytes) = (copied + pass.Copied, skipped + pass.Skipped, failed + pass.Failed, bytes + pass.Bytes);
                 cancelled = pass.Cancelled;
                 pause = pass.Pause;
@@ -166,9 +167,45 @@ public sealed class BackupRun(BackupRunOptions options)
                 pause = null;
             }
             return new BackupRunResult(planned, copied, skipped, failed, bytes, partials, gone, pause, cancelled)
-                { Reverified = reverified, ReverifyMismatches = mismatches, Verify = verify, OptedIn = optedIn };
+                { Reverified = reverified, ReverifyMismatches = mismatches, Verify = verify, OptedIn = optedIn, Writers = _writers ?? options.Tuning.SmallWriters };
         }
         finally { Close(ref store); }
+    }
+
+    int? _writers;          // small-file writers, once chosen (backup speed F3)
+
+    /// <summary>
+    /// Copies <paramref name="jobs"/>. While the writer count is not chosen yet and enough small files are planned, the
+    /// first <see cref="CopyTuning.TrialFiles"/> small files go with each of <see cref="WriterTrial.Candidates"/> writers
+    /// and the fastest count copies the rest. A pause during the trial leaves it unchosen: the next pass tries again.
+    /// </summary>
+    CopyPassResult CopyPass(BackupStore store, List<CopyJob> jobs, FreeSpaceWatch? watch, CancellationToken ct)
+    {
+        var tuning = options.Tuning;
+        CopyPassResult Pass(int writers, IReadOnlyList<CopyJob> part) =>
+            new ParallelCopier(options.Source, _writer, tuning with { SmallWriters = writers }, options.RetryWait,
+                (job, r) => AfterEach(store, job, r, watch), options.Quarantine).Run(store, part, ct, () => options.Control.PauseRequested);
+
+        if (_writers is { } chosen) return Pass(chosen, jobs);
+        var small = jobs.Where(j => j.Entry.Size < tuning.LargeFileBytes).ToList();
+        if (tuning.TrialFiles <= 0 || small.Count < tuning.TrialMinFiles) { _writers = tuning.SmallWriters; return Pass(tuning.SmallWriters, jobs); }
+
+        var done = CopyPassResult.None;
+        var measured = new List<(int Writers, double FilesPerSecond)>();
+        var tried = new HashSet<CopyJob>(ReferenceEqualityComparer.Instance);
+        foreach (var writers in WriterTrial.Candidates)
+        {
+            var part = small.Skip(tried.Count).Take(tuning.TrialFiles).ToList();
+            tried.UnionWith(part);
+            long start = System.Diagnostics.Stopwatch.GetTimestamp();
+            var pass = Pass(writers, part);
+            var seconds = Math.Max(System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalSeconds, 1e-3);
+            done = done.Then(pass);
+            if (pass.Pause is not null || pass.Cancelled) return done;
+            measured.Add((writers, (pass.Copied + pass.Skipped + pass.Failed) / seconds));
+        }
+        _writers = WriterTrial.Pick(measured, tuning.SmallWriters);
+        return done.Then(Pass(_writers.Value, jobs.Where(j => !tried.Contains(j)).ToList()));
     }
 
     /// <summary>
@@ -230,11 +267,12 @@ public sealed class BackupRun(BackupRunOptions options)
 
     BackupPause? AfterEach(BackupStore store, CopyJob job, CopyResult r, FreeSpaceWatch? watch)
     {
-        BackupPause? pause = r.Outcome == CopyOutcome.Copied ? WriteSidecar(store, job.Entry) : null;
+        BackupPause? pause = null;
+        if (r.Outcome == CopyOutcome.Copied) SaveSidecar(store, job.Entry);
         if (r.Outcome == CopyOutcome.Quarantined) RecordQuarantine(store, job.Entry, r.Quarantine);
         lock (_gate)
         {
-            _eta?.FileDone(job.Entry.Size);
+            _eta?.FileDone(job.Entry.Size, large: job.Entry.Size >= options.Tuning.LargeFileBytes);
             if (r.Outcome == CopyOutcome.Copied)
             {
                 _recent.AddLast(job.Entry with { HashXx3 = r.HashXx3, Size = r.Size, Status = EntryStatus.Copied });
@@ -289,28 +327,14 @@ public sealed class BackupRun(BackupRunOptions options)
     }
 
     /// <summary>
-    /// Saves the copied file's ACL (when not just inherited) and alternate streams to meta\ (plan 5.2). Best effort for
-    /// what cannot be read on the old PC; a full or unplugged backup drive pauses the run like a copy would.
+    /// Keeps the copied file's ACL (when not just inherited) and alternate streams with its row in backup.db (plan 5.2;
+    /// backup speed F4: not one meta\ file each). Best effort for what cannot be read on the old PC. A backup.db that
+    /// cannot be written (the drive is gone or full) pauses the run in the copier, as for the copy's own row.
     /// </summary>
-    BackupPause? WriteSidecar(BackupStore store, BackupEntry e)
+    void SaveSidecar(BackupStore store, BackupEntry e)
     {
-        if (options.Metadata?.Read(e.SourcePath, options.Source) is not { IsEmpty: false } meta) return null;
-        try
-        {
-            Sidecars.Write(_writer, Sidecars.PathOf(options.BackupFolder, e), meta);
-            store.SetSidecar(e.Id, true);
-            return null;
-        }
-        catch (Exception x) when (x is IOException or UnauthorizedAccessException)
-        {
-            _writer.Delete(Sidecars.PathOf(options.BackupFolder, e) + Copier.PartialSuffix);
-            return Copier.ClassifyTarget(x) switch
-            {
-                CopyFailure.DiskFull => new BackupPause(PauseKind.DiskFull, "The backup drive is full."),
-                CopyFailure.TargetGone => new BackupPause(PauseKind.TargetGone, "The backup drive cannot be written to (unplugged or write-protected)."),
-                _ => null,       // the file itself is backed up; only its extra data is missing
-            };
-        }
+        if (options.Metadata?.Read(e.SourcePath, options.Source) is not { IsEmpty: false } meta) return;
+        store.SaveSidecar(e.Id, Sidecars.ToJson(meta));
     }
 
     /// <summary>

@@ -52,6 +52,9 @@ public static class Sidecars
         writer.Replace(partial, path);
     }
 
+    /// <summary>A sidecar kept in backup.db (format 3 on: <see cref="BackupStore.Sidecar"/>).</summary>
+    public static FileMetadata Read(byte[] json) => Read(new MemoryStream(json, writable: false));
+
     public static FileMetadata Read(string path)
     {
         using var s = File.OpenRead(LongPath.Prefix(Path.GetFullPath(path)));

@@ -104,6 +104,30 @@ public sealed class RestoreFileWriterTests : IDisposable
     }
 
     [Fact]
+    public void A_backup_made_before_format_3_still_gives_back_its_mark_of_the_web_from_its_meta_file()
+    {
+        // Backup speed F4 moved the sidecars into backup.db; backups made before keep them as meta\...\.json files.
+        var old = new FakeBackupReader().AddUser(Bob, "bob")
+            .AddFile(@"users\bob\Downloads\tax.pdf", "%PDF"u8.ToArray(), sidecar: new FileMetadata(null, [new AltStream("Zone.Identifier", Internet.Length, Internet)]), sidecarAsFile: true);
+        using var run = Start(new FakeTargetSystem(Me), old);
+        RestoreFileWriter.Write(run.Context, Step(run.Context, @"users\bob\Downloads\tax.pdf"), default);
+        Assert.Equal(Internet, run.Fake.ZoneOf(@"C:\Users\dennis\Downloads\tax.pdf"));
+    }
+
+    [Fact]
+    public void A_damaged_sidecar_in_backup_db_is_left_out_and_the_file_is_still_restored()
+    {
+        var backup = new FakeBackupReader().AddUser(Bob, "bob")
+            .AddFile(@"users\bob\Downloads\tax.pdf", "%PDF"u8.ToArray(), sidecar: new FileMetadata(null, [new AltStream("Zone.Identifier", Internet.Length, Internet)]));
+        backup.SetSidecarBytes(backup.Entries().Single().Id, "{\"version\": 1, \"streams\": [null]}"u8.ToArray());
+        using var run = Start(new FakeTargetSystem(Me), backup);
+        var r = RestoreFileWriter.Write(run.Context, Step(run.Context, @"users\bob\Downloads\tax.pdf"), default);
+        Assert.True(r.Ok, r.Error);
+        Assert.Equal("%PDF"u8.ToArray(), run.Fake.Content(@"C:\Users\dennis\Downloads\tax.pdf"));
+        Assert.Null(run.Fake.ZoneOf(@"C:\Users\dennis\Downloads\tax.pdf"));
+    }
+
+    [Fact]
     public void Files_outside_a_user_s_profile_are_owned_by_the_signed_in_user()
     {
         using var run = Start(new FakeTargetSystem(Me));

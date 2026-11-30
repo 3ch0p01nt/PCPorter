@@ -86,7 +86,30 @@ public sealed class SidecarTests : IDisposable
     }
 
     [Fact]
-    public void A_backup_writes_sidecars_only_where_there_is_something_to_keep()
+    public void A_sidecar_kept_in_backup_db_round_trips_and_verify_reports_one_that_is_missing()
+    {
+        Put("kept.txt");
+        Put("lost.txt");
+        var r = new BackupRun(new BackupRunOptions { BackupFolder = Backup, Roots = [new BackupRoot(Old, @"users\bob", RootKind.Profile)], Source = new NoRecallSource(), Metadata = null }).Run();
+        Assert.Equal(2, r.Copied);
+        using var store = BackupStore.Open(BackupLayout.Db(Backup));
+        var rows = store.Entries().Where(e => e.Kind == EntryKind.File).ToDictionary(e => Path.GetFileName(e.RelPath));
+
+        var meta = new FileMetadata("O:BAG:SYD:P(A;;FA;;;SY)", [new AltStream("Zone.Identifier", 3, [1, 2, 3])]);
+        store.SaveSidecar(rows["kept.txt"].Id, Sidecars.ToJson(meta));
+        store.SetSidecar(rows["lost.txt"].Id, true);           // says it has one: neither a backup.db row nor a meta\ file
+        store.Flush();
+
+        var back = Sidecars.Read(store.Sidecar(rows["kept.txt"].Id)!);
+        Assert.Equal(meta.Sddl, back.Sddl);
+        Assert.Equal([1, 2, 3], back.Streams.Single().Data);
+        Assert.Null(store.Sidecar(rows["lost.txt"].Id));
+        var problem = Assert.Single(BackupVerifier.Verify(store, Backup, VerifyMode.Quick).Problems);
+        Assert.EndsWith("lost.txt", problem.RelPath, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_backup_keeps_sidecars_in_backup_db_only_where_there_is_something_to_keep()
     {
         var zoned = Put("download.pdf");
         AddStream(zoned, "Zone.Identifier", Zone);
@@ -106,11 +129,13 @@ public sealed class SidecarTests : IDisposable
         Assert.True(rows["download.pdf"].HasSidecar);
         Assert.True(rows["private.txt"].HasSidecar);
         Assert.False(rows["plain.txt"].HasSidecar);
-        Assert.False(File.Exists(Sidecars.PathOf(Backup, rows["plain.txt"])));
-        var zone = Sidecars.Read(Sidecars.PathOf(Backup, rows["download.pdf"]));
+        Assert.Null(store.Sidecar(rows["plain.txt"].Id));
+        var zone = Sidecars.Read(store.Sidecar(rows["download.pdf"].Id)!);
         Assert.Equal(Zone, System.Text.Encoding.UTF8.GetString(zone.Streams.Single().Data!));
         Assert.Null(zone.Sddl);
-        Assert.Contains("D:P", Sidecars.Read(Sidecars.PathOf(Backup, rows["private.txt"])).Sddl);
+        Assert.Contains("D:P", Sidecars.Read(store.Sidecar(rows["private.txt"].Id)!).Sddl);
+        // Backup speed F4: no meta\ file per file any more (one extra small file written for each was the cost).
+        Assert.False(Directory.Exists(Path.Combine(Backup, BackupLayout.MetaFolder)));
         // The copy itself carries no stream (the Mark of the Web comes back from the sidecar on restore).
         Assert.False(File.Exists(BackupLayout.PathOf(Backup, rows["download.pdf"]) + ":Zone.Identifier"));
     }

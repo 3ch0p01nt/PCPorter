@@ -13,7 +13,7 @@ namespace PCPorter.Migration.Backup;
 /// </summary>
 public sealed class BackupStore : IDisposable
 {
-    public const int CurrentSchema = 2;
+    public const int CurrentSchema = 3;
     public const int BatchRows = 500;
     public static readonly TimeSpan BatchDelay = TimeSpan.FromSeconds(1);
 
@@ -22,9 +22,11 @@ public sealed class BackupStore : IDisposable
     [
         // 2: where a quarantined file was on the old PC (C:\Users\bob\...), not only where it was read (the plugged-in drive, a snapshot).
         "ALTER TABLE quarantine ADD COLUMN original_path TEXT;",
+        // 3: a file's ACL and alternate streams in the database, not one meta\...\.json file each (backup speed F4).
+        "CREATE TABLE sidecars(entry_id INTEGER PRIMARY KEY, json BLOB NOT NULL);",
     ];
 
-    static readonly string[] Tables = ["meta", "users", "entries", "quarantine", "item_payloads", "restore_runs", "restore_actions", "user_pairs"];
+    static readonly string[] Tables = ["meta", "users", "entries", "quarantine", "item_payloads", "restore_runs", "restore_actions", "user_pairs", "sidecars"];
 
     const string Schema = """
         CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
@@ -153,14 +155,15 @@ public sealed class BackupStore : IDisposable
     static InvalidDataException NotABackup(Exception e) =>
         new($"This file is not a PCPorter backup, or it is damaged (backup.db: {e.Message}).", e);
 
-    /// <summary>The columns a read-only store reads, per table (original_path from format 2).</summary>
-    static readonly (string Table, string[] Columns)[] ReadColumns =
+    /// <summary>The columns a read-only store reads, per table (original_path from format 2, sidecars from format 3).</summary>
+    static readonly (string Table, string[] Columns, int FromFormat)[] ReadColumns =
     [
-        ("meta", ["key", "value"]),
-        ("users", ["old_sid", "name", "profile_path", "selected"]),
-        ("entries", EntryColumns.Split(", ")),
-        ("quarantine", ["source_path", "size", "sha256", "reason", "signature_status", "signer", "opted_in", "original_path"]),
-        ("item_payloads", ["item_id", "key", "json"]),
+        ("meta", ["key", "value"], 1),
+        ("users", ["old_sid", "name", "profile_path", "selected"], 1),
+        ("entries", EntryColumns.Split(", "), 1),
+        ("quarantine", ["source_path", "size", "sha256", "reason", "signature_status", "signer", "opted_in", "original_path"], 1),
+        ("item_payloads", ["item_id", "key", "json"], 1),
+        ("sidecars", ["entry_id", "json"], 3),
     ];
 
     /// <summary>Why a stranger's file lacks a table or column the reads need (so it is refused when opened, not at the first read); null when none is missing.</summary>
@@ -169,8 +172,9 @@ public sealed class BackupStore : IDisposable
         using var cmd = conn.CreateCommand();
         cmd.CommandText = "SELECT name FROM pragma_table_info($t)";
         var table = cmd.Parameters.Add("$t", SqliteType.Text);
-        foreach (var (name, columns) in ReadColumns)
+        foreach (var (name, columns, fromFormat) in ReadColumns)
         {
+            if (version < fromFormat) continue;
             table.Value = name;
             var have = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             using (var r = cmd.ExecuteReader())
@@ -297,6 +301,20 @@ public sealed class BackupStore : IDisposable
 
     public void SetSidecar(long id, bool hasSidecar) =>
         Batched("UPDATE entries SET has_sidecar = $sc WHERE id = $id", ("$sc", hasSidecar), ("$id", id));
+
+    /// <summary>Keeps a copied file's ACL and alternate streams (<see cref="Sidecars.ToJson"/>) with its row (batched).</summary>
+    public void SaveSidecar(long id, byte[] json)
+    {
+        Batched("INSERT OR REPLACE INTO sidecars(entry_id, json) VALUES($id, $j)", ("$id", id), ("$j", json));
+        SetSidecar(id, true);
+    }
+
+    /// <summary>
+    /// A row's ACL and alternate streams kept in the database; null when there are none there (a backup made before
+    /// format 3 kept them in meta\...\.json files instead: <see cref="Sidecars.PathOf"/>).
+    /// </summary>
+    public byte[]? Sidecar(long id) =>
+        SchemaVersion < 3 ? null : Scalar("SELECT json FROM sidecars WHERE entry_id = $id", ("$id", id)) as byte[];
 
     public void MarkFailed(long id, string error) =>
         Batched("UPDATE entries SET status = 'failed', hash_xx3 = NULL, error = $e WHERE id = $id", ("$e", error), ("$id", id));

@@ -14,14 +14,14 @@ public sealed record BackupProgress(BackupPhase Phase, int FilesDone, int FilesT
 /// bytes plus <see cref="PerFileBytes"/> (small files cost per file, not per byte: spike 0.10). Time spent paused does
 /// not count: <see cref="Restart"/> after a pause starts a new window.
 /// </summary>
-public sealed class EtaModel(TimeProvider time, long totalBytes, int totalFiles)
+public sealed class EtaModel(TimeProvider time, long totalBytes, int totalFiles, EtaSplit? split = null)
 {
     public static readonly TimeSpan Window = TimeSpan.FromSeconds(20);
     public static readonly TimeSpan MinimumSpan = TimeSpan.FromSeconds(2);
     public const long PerFileBytes = 128 * 1024;
 
-    readonly Queue<(DateTimeOffset At, long Work, long Bytes)> _samples = new();
-    long _work, _bytes;
+    readonly Queue<(DateTimeOffset At, long Work, long Bytes, long Small, long LargeBytes)> _samples = new();
+    long _work, _bytes, _small, _largeBytes;
     int _files;
 
     public long BytesDone => _bytes;
@@ -31,17 +31,19 @@ public sealed class EtaModel(TimeProvider time, long totalBytes, int totalFiles)
     public void Restart()
     {
         _samples.Clear();
-        _samples.Enqueue((time.GetUtcNow(), _work, _bytes));
+        _samples.Enqueue((time.GetUtcNow(), _work, _bytes, _small, _largeBytes));
     }
 
-    public void FileDone(long bytes)
+    /// <param name="large">Copied by the large-file writer (<see cref="CopyTuning.LargeFileBytes"/> or more).</param>
+    public void FileDone(long bytes, bool large = false)
     {
         if (_samples.Count == 0) Restart();
         _files++;
         _bytes += bytes;
         _work += bytes + PerFileBytes;
+        if (large) _largeBytes += bytes; else _small++;
         var now = time.GetUtcNow();
-        _samples.Enqueue((now, _work, _bytes));
+        _samples.Enqueue((now, _work, _bytes, _small, _largeBytes));
         // Keep one sample at or before the window's start as the baseline.
         while (_samples.Count > 2 && now - _samples.ElementAt(1).At >= Window) _samples.Dequeue();
     }
@@ -49,17 +51,28 @@ public sealed class EtaModel(TimeProvider time, long totalBytes, int totalFiles)
     /// <summary>Bytes per second over the window, or null while it is shorter than <see cref="MinimumSpan"/>.</summary>
     public double? BytesPerSecond => Rate(s => s.Bytes);
 
+    /// <summary>
+    /// With <see cref="EtaSplit"/> (backup speed F7): small files and big files are copied side by side, so the time left
+    /// is the longer of "small files left / small files per second" and "big-file bytes left / their bytes per second".
+    /// Until each side still to copy has a speed, and without a split: one work rate (bytes + <see cref="PerFileBytes"/> per file).
+    /// </summary>
     public TimeSpan? Remaining
     {
         get
         {
-            if (Rate(s => s.Work) is not { } rate || rate <= 0) return null;
+            if (split is { } s && Side(s.SmallFiles - _small, Rate(x => x.Small)) is { } small
+                               && Side(s.LargeBytes - _largeBytes, Rate(x => x.LargeBytes)) is { } large)
+                return TimeSpan.FromSeconds(Math.Max(small, large));
+            if (Rate(x => x.Work) is not { } rate || rate <= 0) return null;
             long left = Math.Max(0, totalBytes - _bytes) + Math.Max(0, totalFiles - _files) * PerFileBytes;
             return TimeSpan.FromSeconds(left / rate);
         }
     }
 
-    double? Rate(Func<(DateTimeOffset At, long Work, long Bytes), long> value)
+    /// <summary>Seconds for what is left on one side: 0 when nothing is left; null when something is left but there is no speed yet.</summary>
+    static double? Side(long left, double? rate) => left <= 0 ? 0 : rate is > 0 ? left / rate.Value : null;
+
+    double? Rate(Func<(DateTimeOffset At, long Work, long Bytes, long Small, long LargeBytes), long> value)
     {
         if (_samples.Count < 2) return null;
         var first = _samples.Peek();
@@ -68,6 +81,9 @@ public sealed class EtaModel(TimeProvider time, long totalBytes, int totalFiles)
         return (value(_samples.Last()) - value(first)) / span.TotalSeconds;
     }
 }
+
+/// <summary>What the run has to copy, by writer: the number of small files and the bytes of the big ones.</summary>
+public sealed record EtaSplit(long SmallFiles, long LargeBytes);
 
 /// <summary>
 /// Keeps the PC awake while a backup runs (SetThreadExecutionState ES_CONTINUOUS | ES_SYSTEM_REQUIRED; the display may

@@ -98,8 +98,16 @@ public sealed class MoveSmokeTests
     public void A_live_backup_reads_an_open_file_from_the_snapshot_and_checks_out_on_NTFS_and_exFAT()
     {
         var planted = Plant("live");
+        // Backup speed F2 sets the times on the open copy: they must survive its close, on exFAT too. Old fixed times,
+        // so a copy stamped "now" cannot pass by being close.
+        var dated = Path.Combine(planted, "Documents", "planted", "file0001.bin");
+        var (created, modified) = (new DateTime(2019, 3, 4, 5, 6, 7, DateTimeKind.Utc), new DateTime(2021, 8, 9, 10, 11, 12, DateTimeKind.Utc));
+        File.SetCreationTimeUtc(dated, created);
+        File.SetLastWriteTimeUtc(dated, modified);
         foreach (var fs in new[] { "NTFS", "exFAT" })
         {
+            // Backup speed F1: an elevated run on a drive with a letter flushes the drive per batch, not each file.
+            Assert.NotNull(VolumeFlusher.TryFor(Config.Drive(fs).Root!));
             var folder = BackupFolderOn(fs, "live");
             using var locker = new FileStream(Path.Combine(planted, "Documents", "locked.txt"), FileMode.Open, FileAccess.ReadWrite, FileShare.None);
             using var source = LiveSource(planted);
@@ -112,6 +120,9 @@ public sealed class MoveSmokeTests
             Assert.True(job.Run.Verify!.Ok, fs + ": " + string.Join("; ", job.Run.Verify.Problems.Select(p => p.RelPath + ": " + p.Why)));
             Assert.Equal(Files + 1, job.Run.Copied);
             Assert.Equal("read from the snapshot", File.ReadAllText(Path.Combine(folder, MigrationIds.Files, "users", "smoke", "Documents", "locked.txt")));
+            var copy = Path.Combine(folder, MigrationIds.Files, "users", "smoke", "Documents", "planted", "file0001.bin");
+            Assert.InRange(File.GetCreationTimeUtc(copy), created.AddSeconds(-2), created.AddSeconds(2));         // exFAT keeps 10 ms
+            Assert.InRange(File.GetLastWriteTimeUtc(copy), modified.AddSeconds(-2), modified.AddSeconds(2));
         }
     }
 

@@ -58,7 +58,8 @@ public sealed class FixtureBackupTests : IDisposable
         // Mark of the Web in the sidecar.
         var guide = Row(@"Downloads\guide.pdf");
         Assert.True(guide.HasSidecar);
-        Assert.Equal(OldPcDrive.ZoneIdentifier, System.Text.Encoding.UTF8.GetString(Sidecars.Read(Sidecars.PathOf(Backup, guide)).Streams.Single(s => s.Name == "Zone.Identifier").Data!));
+        using (var db = BackupStore.OpenReadOnly(BackupLayout.Db(Backup)))
+            Assert.Equal(OldPcDrive.ZoneIdentifier, System.Text.Encoding.UTF8.GetString(Sidecars.Read(db.Sidecar(guide.Id)!).Streams.Single(s => s.Name == "Zone.Identifier").Data!));
 
         // The junction loop is recorded, not walked; the hard link is stored once.
         var loop = Row(@"Documents\Loop");

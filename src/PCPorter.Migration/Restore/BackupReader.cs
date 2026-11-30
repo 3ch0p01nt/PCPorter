@@ -42,6 +42,8 @@ public interface IBackupReader : IDisposable
     /// <summary>A file an item kept beside its payload ("secrets\wifi\Home.xml", "settings\appearance\wall.jpg").</summary>
     /// <exception cref="UnauthorizedAccessException">The path leads outside the backup or through a link.</exception>
     Stream OpenStored(string relPath);
+    /// <summary>A row's ACL and alternate streams kept in backup.db (format 3 on); null when not there (older backups keep a meta\ file).</summary>
+    byte[]? Sidecar(BackupEntry entry) => null;
 }
 
 /// <summary>
@@ -99,6 +101,8 @@ public sealed class FolderBackupReader : IBackupReader
             : throw new UnauthorizedAccessException("The backup does not hold this program (it was not opted in, or its copy changed).");
 
     public Stream OpenStored(string relPath) => BackupReaders.OpenConfined(_folder, relPath);
+
+    public byte[]? Sidecar(BackupEntry entry) => _store.Sidecar(entry.Id);
 
     public void Dispose() => _store.Dispose();
 }
@@ -246,6 +250,8 @@ public sealed class OldDriveReader : IBackupReader
     }
 
     public Stream OpenStored(string relPath) => BackupReaders.OpenConfined(_staging, relPath);
+
+    public byte[]? Sidecar(BackupEntry entry) => _store.Sidecar(entry.Id);
 
     public void Dispose()
     {

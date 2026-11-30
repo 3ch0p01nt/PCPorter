@@ -31,9 +31,14 @@ public sealed class FakeBackupReader(string scanRoot = @"E:\PCPorter\OLDPC_20261
         return this;
     }
 
-    /// <summary>A copied file row (item "files" unless given) with its content, and its sidecar (ACL, alternate streams) when given.</summary>
-    public FakeBackupReader AddFile(string relPath, byte[] content, string itemId = "files", DateTime? modifiedUtc = null, FileMetadata? sidecar = null)
+    /// <summary>
+    /// A copied file row (item "files" unless given) with its content, and its sidecar (ACL, alternate streams) when given:
+    /// kept in backup.db as format 3 does, or with <paramref name="sidecarAsFile"/> as a meta\ file as older backups did.
+    /// </summary>
+    public FakeBackupReader AddFile(string relPath, byte[] content, string itemId = "files", DateTime? modifiedUtc = null, FileMetadata? sidecar = null,
+        bool sidecarAsFile = false)
     {
+        var id = _nextId;
         var t = modifiedUtc ?? new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc);
         _rows.Add(new BackupEntry(itemId, relPath, @"C:\" + relPath, EntryKind.File, content.Length, new FileTimes(t, t, t), FileAttributes.Archive)
         {
@@ -43,9 +48,22 @@ public sealed class FakeBackupReader(string scanRoot = @"E:\PCPorter\OLDPC_20261
             HasSidecar = sidecar is not null,
         });
         _content[(itemId, relPath)] = content;
-        if (sidecar is not null) AddStored(Path.Combine(BackupLayout.MetaFolder, itemId, relPath + Sidecars.Extension), Sidecars.ToJson(sidecar));
+        if (sidecar is null) return this;
+        if (sidecarAsFile) AddStored(Path.Combine(BackupLayout.MetaFolder, itemId, relPath + Sidecars.Extension), Sidecars.ToJson(sidecar));
+        else _sidecars[id] = Sidecars.ToJson(sidecar);
         return this;
     }
+
+    /// <summary>Replaces a row's sidecar kept in backup.db with raw bytes (hostile-input tests).</summary>
+    public FakeBackupReader SetSidecarBytes(long id, byte[] json)
+    {
+        _sidecars[id] = json;
+        return this;
+    }
+
+    readonly Dictionary<long, byte[]> _sidecars = [];
+
+    public byte[]? Sidecar(BackupEntry entry) => _sidecars.GetValueOrDefault(entry.Id);
 
     /// <summary>A row that was not copied (skipped or failed), with why.</summary>
     public FakeBackupReader AddRow(BackupEntry row)
