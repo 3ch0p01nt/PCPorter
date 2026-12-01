@@ -11,7 +11,7 @@
     <NuGetAudit>true</NuGetAudit>
     <NuGetAuditMode>all</NuGetAuditMode>
     <WarningsAsErrors>$(WarningsAsErrors);NU1903;NU1904</WarningsAsErrors>
-    <Version>0.2.0</Version>
+    <Version>0.2.1</Version>
     <!-- The SDK would append the full commit hash itself; PCPorterStampVersion below writes a shorter, dated form. -->
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
